@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { GrowText } from '../GrowText';
 import { stripRefTags } from '../../utils/refs';
 import { stripLeadNumber } from '../../utils/photoNumbering';
 import { PhotoItem } from '../../types';
@@ -42,7 +43,7 @@ export interface PhotoCardItemProps {
   onOpenAnnotate?: (photo: PhotoItem) => void;
   onOpenFreeFraming?: (photo: PhotoItem) => void;
   onStartEditing?: () => void;
-  handleCaptionKeyDown: (e: React.KeyboardEvent<HTMLInputElement>, currIndex: number, totalCount: number) => void;
+  handleCaptionKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>, currIndex: number, totalCount: number) => void;
 }
 
 /** Foto que se está arrastrando (compartido entre tarjetas, incluso en otras hojas). */
@@ -370,8 +371,8 @@ export const PhotoCardItem: React.FC<PhotoCardItemProps> = ({
             e.stopPropagation();
             onStartEditing();
             setTimeout(() => {
-              const target = document.querySelector<HTMLInputElement>(
-                `input[data-photo-caption-input="true"][data-photo-index="${resolvedIdx}"]`
+              const target = document.querySelector<HTMLTextAreaElement>(
+                `textarea[data-photo-caption-input="true"][data-photo-index="${resolvedIdx}"]`
               );
               if (target) {
                 target.focus();
@@ -388,18 +389,16 @@ export const PhotoCardItem: React.FC<PhotoCardItemProps> = ({
               {label} -
             </span>
           )}
-          <input
-            type="text"
+          <GrowText
             data-photo-caption-input="true"
             data-photo-index={resolvedIdx}
             data-photo-id={ph.id}
             value={ph.caption || ''}
-            onChange={(e) => onUpdatePhotoCaption(ph.id, e.target.value)}
+            onChange={(v) => onUpdatePhotoCaption(ph.id, v)}
             onKeyDown={(e) => handleCaptionKeyDown(e, resolvedIdx, masterListLength)}
             onFocus={(e) => e.currentTarget.select()}
             placeholder={label ? 'Descripción…' : `Descripción foto ${resolvedIdx + 1}...`}
             className="w-full min-w-0 flex-1 text-[7.5pt] text-center bg-white/70 border-0 ring-1 ring-amber-300 focus:ring-2 focus:ring-[#0b455b]/40 rounded px-1.5 py-0 outline-none font-medium leading-tight transition-all"
-            style={{ height: '1.25em' }}
             onClick={(e) => e.stopPropagation()}
           />
           </>

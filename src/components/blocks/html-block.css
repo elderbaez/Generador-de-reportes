@@ -38,8 +38,8 @@
 .rp-html-data-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 10px; }
 .rp-html-data-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rp-html-data-lbl { flex: 0 0 auto; max-width: 48%; font-size: 10.5px; font-weight: 700; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rp-html-data-row input { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 6px; font-size: 11px; background: #fff; font-variant-numeric: tabular-nums; }
-.rp-html-data-row input:focus { outline: 2px solid rgba(11,69,91,.25); border-color: #0b455b; }
+.rp-html-data-row input, .rp-html-data-row textarea { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 6px; font-size: 11px; background: #fff; font-variant-numeric: tabular-nums; }
+.rp-html-data-row input:focus, .rp-html-data-row textarea:focus { outline: 2px solid rgba(11,69,91,.25); border-color: #0b455b; }
 .rp-html-data-row.is-missing .rp-html-data-lbl { font-family: ui-monospace, monospace; color: #b45309; font-weight: 600; }
 .rp-html-data-row button { display: inline-flex; align-items: center; gap: 3px; border: 1px dashed #f59e0b; background: #fffbeb; color: #92400e; border-radius: 5px; padding: 1px 7px; font-size: 10px; font-weight: 700; cursor: pointer; }
 .rp-html-data-row button svg { width: 11px; height: 11px; }

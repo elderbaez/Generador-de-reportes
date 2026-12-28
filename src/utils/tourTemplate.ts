@@ -97,6 +97,8 @@ function blocks(): BlockConfig[] {
 | Cambiar el orden | Panel **Editar**, arrastrando los módulos de la lista |
 | Empezar en otra hoja | **Hoja nueva**, en el panel del módulo |
 | Volver a esta guía | Botón **Nuevo** → **Guía del programa** |`),
+    blk('spell', 'observations', 'Ortografía', { showTitle: false, obsStyle: 'info', obsLabel: 'Revisá la ortografía',
+      obsNotes: 'El botón **Ortografía** revisa todo el informe: subraya en la hoja las palabras dudosas y las corregís con un clic desde el panel.' }),
     blk('save', 'observations', 'Guardar', { showTitle: false, obsStyle: 'warning', obsLabel: 'Guardá tu trabajo',
       obsNotes: 'El informe no se guarda solo. Antes de cerrar la página usá el botón del **disquete**: descarga un archivo .json con todo, que después abrís con el botón de la **carpeta**.' }),
     blk('pages', 'observations', 'Hojas', { showTitle: false, obsStyle: 'info', obsLabel: 'Las hojas se acomodan solas',

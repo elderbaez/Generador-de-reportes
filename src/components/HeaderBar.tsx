@@ -13,6 +13,7 @@ import {
   ZoomOut,
   Sparkles,
   LayoutGrid,
+  SpellCheck,
 } from 'lucide-react';
 
 interface HeaderBarProps {
@@ -27,6 +28,8 @@ interface HeaderBarProps {
   onOpenTemplates?: () => void;
   onOpenWelcome?: () => void;
   onOpenTheme?: () => void;
+  onToggleSpell?: () => void;
+  isSpellOpen?: boolean;
   isThemeOpen?: boolean;
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
@@ -44,6 +47,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenTemplates,
   onOpenWelcome,
   onOpenTheme,
+  onToggleSpell,
+  isSpellOpen,
   isThemeOpen,
   isSidebarOpen,
   onToggleSidebar,
@@ -154,6 +159,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           >
             <Palette className="w-3.5 h-3.5 text-[#f4c84a]" />
             <span className="hidden sm:inline">Tema</span>
+          </button>
+        )}
+
+        {onToggleSpell && (
+          <button
+            type="button"
+            onClick={onToggleSpell}
+            aria-pressed={!!isSpellOpen}
+            className={`px-2.5 py-1.5 ${isSpellOpen ? 'bg-white/30' : 'bg-white/15 hover:bg-white/25'} text-white rounded-md text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ring-1 ring-white/20 shadow-2xs`}
+            title="Revisar la ortografía de todo el informe"
+          >
+            <SpellCheck className="w-3.5 h-3.5 text-[#f4c84a]" />
+            <span className="hidden lg:inline">Ortografía</span>
           </button>
         )}
 

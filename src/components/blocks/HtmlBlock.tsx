@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { GrowText } from '../GrowText';
 import { Code2, ShieldCheck, Bot, ClipboardCopy, Download, ChevronDown, ChevronUp, Braces, Plus } from 'lucide-react';
 import { BlockConfig, ProjectData, RubricItem } from '../../types';
 import { isEditableVar, patchForVar, varList, varsUsedIn, newField, resolveVars } from '../../utils/fields';
@@ -344,12 +345,9 @@ export const HtmlBlock: React.FC<Props> = ({ block, data, rubrics, numberIndex, 
                   return (
                     <label key={k} className="rp-html-data-row" title={`{${k}}`}>
                       <span className="rp-html-data-lbl">{v.label}</span>
-                      <input
-                        type={isDate ? 'date' : 'text'}
-                        value={isDate ? data.reportDate || '' : v.value}
-                        placeholder="—"
-                        onChange={(e) => setVar(k, e.target.value)}
-                      />
+                      {isDate
+                        ? <input type="date" value={data.reportDate || ''} onChange={(e) => setVar(k, e.target.value)} />
+                        : <GrowText value={v.value} placeholder="—" onChange={(t) => setVar(k, t)} />}
                     </label>
                   );
                 })}
