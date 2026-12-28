@@ -118,7 +118,7 @@ function blocks(): BlockConfig[] {
     blk('gantt', 'gantt', 'Cronograma', { ganttTasks: exampleTasks().filter((t) => !['Contra incendio y señales débiles', 'Restauración arquitectónica', 'Demoliciones internas'].includes(t.name)), ganttScale: 'month', ganttShowToday: true, ganttShowProgress: true, ganttCaption: 'Cronograma de ejemplo', ganttPrefix: 'Figura' }),
 
     /* ---- Gráficos ---- */
-    chapter('c-charts', 'Gráficos', 'Una sola tabla alimenta **once tipos de gráfico**: barras horizontales y verticales, líneas, áreas, barras + línea, torta, toroide, Pareto, cascada, medidor y radar. Cambiás de tipo con un clic, sin volver a cargar nada. Estos son algunos:'),
+    chapter('c-charts', 'Gráficos', 'Una sola tabla alimenta **doce tipos de gráfico**: barras horizontales y verticales, líneas, áreas, barras + línea, torta, toroide, Pareto, cascada, medidor, anillos y radar. Cambiás de tipo con un clic, sin volver a cargar nada. Estos son algunos:'),
     blk('combo', 'chart', 'Barras + línea', { chartKind: 'combo', chartUnit: '%', chartHeightMm: 58, chartSeries: chartSeries('Avance del mes'), chartCaption: 'El acumulado se calcula solo', chartPrefix: 'Figura',
       chartRows: chartRows([['Octubre', 8], ['Noviembre', 14], ['Diciembre', 11], ['Enero', 19], ['Febrero', 23], ['Marzo', 25]]) }),
     blk('pareto', 'chart', 'Pareto', { chartKind: 'pareto', chartUnit: 'días', chartHeightMm: 58, chartSeries: chartSeries('Días perdidos'), chartCaption: 'Qué causas explican los atrasos', chartPrefix: 'Figura',
@@ -131,6 +131,8 @@ function blocks(): BlockConfig[] {
       chartRows: chartRows([['Seguridad', 6, 8], ['Orden', 5, 9], ['Calidad', 7, 8], ['Plazo', 4, 6], ['Papeles', 8, 9]]) }),
     blk('gauges', 'chart', 'Medidores', { chartKind: 'gauge', chartUnit: '%', chartTarget: 60, chartTargetMode: 'min', chartHeightMm: 44, chartSeries: chartSeries('Avance'), chartCaption: 'Lo que no llega al mínimo sale rayado', chartPrefix: 'Figura',
       chartRows: chartRows([['Estructura', 78], ['Instalaciones', 42], ['Terminaciones', 64]]) }),
+    blk('rings', 'chart', 'Anillos', { chartKind: 'rings', chartUnit: '%', chartHeightMm: 36, chartHighlight: 'guia-ring-3', chartSeries: chartSeries('Valor'), chartCaption: 'Indicadores de un vistazo, con uno destacado', chartPrefix: 'Figura',
+      chartRows: chartRows([['Plazo transcurrido', 27.8], ['Avance financiero', 12.1], ['Avance físico', 14.6]]).map((r, i) => ({ ...r, id: `guia-ring-${i + 1}` })) }),
 
     /* ---- Imágenes ---- */
     chapter('c-photos', 'Fotos, planos y mapas', 'Cargá varias fotos juntas: se numeran, se ordenan por nombre de archivo y se reparten en 1 a 4 columnas. Con **Anotar** les ponés flechas, cotas, textos, marcadores y un pixelado para tapar caras o patentes. Las marcas se pueden volver a editar.'),

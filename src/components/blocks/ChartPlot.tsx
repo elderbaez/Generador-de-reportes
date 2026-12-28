@@ -5,7 +5,7 @@ import {
 } from '../../utils/chart';
 import type { PlotProps } from './chartDraw';
 import { BAR_MAX, FS, Hatch, PX_MM, barPath, color, textW, wrap } from './chartDraw';
-import { Combo, Gauges, Pareto, Radar, Waterfall } from './ChartPlotMore';
+import { Combo, Gauges, Pareto, Radar, Rings, Waterfall } from './ChartPlotMore';
 
 /* =====================================================================
    Dibujo del módulo Gráfico (SVG a tamaño real: 1 unidad = 1 px CSS, así
@@ -60,6 +60,7 @@ const Plot: React.FC<PlotProps> = (p) => {
     case 'pareto': return <Pareto {...p} />;
     case 'waterfall': return <Waterfall {...p} />;
     case 'gauge': return <Gauges {...p} />;
+    case 'rings': return <Rings {...p} />;
     case 'radar': return <Radar {...p} />;
     default: return <Axes {...p} />;
   }
