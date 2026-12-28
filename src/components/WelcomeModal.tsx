@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, FolderOpen, Bookmark, FilePlus2 } from 'lucide-react';
 import { shouldShowWelcome, getBuiltInTemplates, getSavedTemplates, setLastTemplateId, ReportTemplate, ReportTemplateData } from '../utils/templateManager';
+import { TOUR_ID } from '../utils/tourTemplate';
 import { TemplateThumb } from './TemplateThumb';
 
 const HIDE_KEY = 'a4_report_welcome_hidden_v1';
@@ -10,19 +11,22 @@ interface Props {
   onImportJson: (file: File) => void;
   onOpenTemplates: () => void;
   onClose: () => void;
+  /** Detrás de la ventana está abierta la guía del programa */
+  isTour?: boolean;
 }
 
 const BLANK_ID = 'builtin-blank';
 
-export const WelcomeModal: React.FC<Props> = ({ onSelectTemplate, onImportJson, onOpenTemplates, onClose }) => {
+export const WelcomeModal: React.FC<Props> = ({ onSelectTemplate, onImportJson, onOpenTemplates, onClose, isTour }) => {
   const [category, setCategory] = useState<string>('Todas');
   const [hide, setHide] = useState(!shouldShowWelcome());
   const fileRef = useRef<HTMLInputElement>(null);
 
   const templates = useMemo<ReportTemplate[]>(() => {
     const all = [...getBuiltInTemplates(), ...getSavedTemplates()];
-    // "En blanco" primero: es el punto de partida más común
-    return [...all.filter((t) => t.id === BLANK_ID), ...all.filter((t) => t.id !== BLANK_ID)];
+    // La guía y "En blanco" primero: los puntos de partida más comunes
+    const first = [TOUR_ID, BLANK_ID];
+    return [...first.flatMap((id) => all.filter((t) => t.id === id)), ...all.filter((t) => !first.includes(t.id))];
   }, []);
   const categories = useMemo(() => ['Todas', ...Array.from(new Set(templates.map((t) => t.category || 'General')))], [templates]);
   const shown = category === 'Todas' ? templates : templates.filter((t) => (t.category || 'General') === category);
@@ -93,7 +97,7 @@ export const WelcomeModal: React.FC<Props> = ({ onSelectTemplate, onImportJson, 
             <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> No mostrar al iniciar
           </label>
           <button type="button" onClick={close} className="text-[12px] font-semibold text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-50 cursor-pointer">
-            Seguir con el informe actual
+            {isTour ? 'Ver la guía del programa' : 'Seguir con el informe actual'}
           </button>
         </div>
         <input ref={fileRef} type="file" accept=".json,application/json" className="hidden"

@@ -33,6 +33,7 @@ import { preloadBlocks } from './components/blocks/lazyBlocks';
 import { HeaderBar } from './components/HeaderBar';
 import { EditorSidebar } from './components/EditorSidebar';
 import { ReportSheet } from './components/ReportSheet';
+import { getTourTemplate } from './utils/tourTemplate';
 const WelcomeModal = lazy(() => import('./components/WelcomeModal').then((m) => ({ default: m.WelcomeModal })));
 const TemplateModal = lazy(() => import('./components/TemplateModal').then((m) => ({ default: m.TemplateModal })));
 import { DeleteBlockConfirmModal } from './components/DeleteBlockConfirmModal';
@@ -153,12 +154,14 @@ export default function App() {
     const id = w.requestIdleCallback ? w.requestIdleCallback(() => preloadBlocks()) : setTimeout(() => preloadBlocks(), 1500);
     return () => (w.cancelIdleCallback ? w.cancelIdleCallback(id) : clearTimeout(id));
   }, []);
-  const [projectData, setProjectData] = useState<ProjectData>(DEFAULT_PROJECT_DATA);
-  const [rubrics, setRubrics] = useState<RubricItem[]>(DEFAULT_RUBRICS);
-  const [pendings, setPendings] = useState<PendingItem[]>(DEFAULT_PENDINGS);
-  const [photos, setPhotos] = useState<PhotoItem[]>(DEFAULT_PHOTOS);
-  const [observations, setObservations] = useState<ObservationsData>(DEFAULT_OBSERVATIONS);
-  const [blocks, setBlocks] = useState<BlockConfig[]>(DEFAULT_BLOCKS);
+  // La primera vez (sin una plantilla usada antes) se abre la guía: un informe que explica el programa
+  const [tour] = useState(() => (getLastTemplateId() ? null : getTourTemplate().data));
+  const [projectData, setProjectData] = useState<ProjectData>(tour?.projectData ?? DEFAULT_PROJECT_DATA);
+  const [rubrics, setRubrics] = useState<RubricItem[]>(tour?.rubrics ?? DEFAULT_RUBRICS);
+  const [pendings, setPendings] = useState<PendingItem[]>(tour?.pendings ?? DEFAULT_PENDINGS);
+  const [photos, setPhotos] = useState<PhotoItem[]>(tour?.photos ?? DEFAULT_PHOTOS);
+  const [observations, setObservations] = useState<ObservationsData>(tour?.observations ?? DEFAULT_OBSERVATIONS);
+  const [blocks, setBlocks] = useState<BlockConfig[]>(tour?.blocks ?? DEFAULT_BLOCKS);
   const [blockToDeleteConfirm, setBlockToDeleteConfirm] = useState<{ id: string; title: string; type?: string } | null>(null);
 
   const [photoColumns, setPhotoColumns] = useState<1 | 2 | 3 | 4>(2);
@@ -1533,6 +1536,7 @@ ${printArea.innerHTML}
             onImportJson={handleImportJson}
             onOpenTemplates={() => setIsTemplateModalOpen(true)}
             onClose={() => setIsWelcomeOpen(false)}
+            isTour={blocks.some((b) => b.id === 'guia-cover')}
           />
         </Suspense>
       )}

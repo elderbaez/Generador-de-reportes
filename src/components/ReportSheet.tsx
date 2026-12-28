@@ -158,7 +158,9 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
   // Measure content height in mm (1mm = 3.7795px at standard 96dpi)
   useEffect(() => {
     if (!contentRef.current) return;
-    const pxHeight = contentRef.current.scrollHeight;
+    // La portada llena la hoja justa: se mide ella, sin la franja de "+ Insertar bloque" que asoma por debajo
+    const cover = contentRef.current.querySelector('.rp-cover');
+    const pxHeight = (cover ?? contentRef.current).scrollHeight;
     const mmHeight = Math.round(pxHeight / 3.7795);
     setContentHeightMm(mmHeight);
     // Alto de la hoja elegida (297 mm en A4 vertical)
