@@ -46,6 +46,8 @@ import { DEFAULT_DIAGRAM } from './components/blocks/DiagramBlock';
 import { exampleTasks } from './utils/gantt';
 import { setReportData } from './utils/fields';
 import { rowKey, rowMap, groupRows } from './utils/rows';
+import { splitItemNames } from './utils/rubrics';
+import { UpdateNotice } from './components/UpdateNotice';
 import { PageSetup, loadPageSetup, savePageSetup, normalizePageSetup, setPageGeometry, pageCss, pageSize, blockInnerWidthMm, pageWmm } from './utils/pageSetup';
 import { collectPrintImages, swapForPrint, PdfPreset, isAppleTouch, applyPrintFit, savePrintFit } from './utils/printImages';
 import { ReportTheme, applyTheme, loadCurrentTheme, saveCurrentTheme, normalizeTheme, themeHeadHtml } from './theme/themes';
@@ -1130,11 +1132,14 @@ export default function App() {
       try {
         const parsed = JSON.parse(e.target?.result as string);
         if (parsed.projectData) setProjectData(parsed.projectData);
-        if (parsed.rubrics) setRubrics(parsed.rubrics);
+        if (parsed.rubrics) setRubrics(splitItemNames(parsed.rubrics));
         if (parsed.pendings) setPendings(parsed.pendings);
         if (parsed.photos) setPhotos(parsed.photos);
         if (parsed.observations) setObservations(parsed.observations);
-        if (parsed.blocks) setBlocks(normalizeBlockOrder(parsed.blocks));
+        if (parsed.blocks) {
+          setBlocks(normalizeBlockOrder(parsed.blocks as BlockConfig[]).map((b) =>
+            b.rubricsItems ? { ...b, rubricsItems: splitItemNames(b.rubricsItems) } : b));
+        }
         if (parsed.photoColumns) setPhotoColumns(parsed.photoColumns);
         if (parsed.photoHeightMm) setPhotoHeightMm(parsed.photoHeightMm);
         if (parsed.theme) setTheme(normalizeTheme(parsed.theme));
@@ -1550,6 +1555,8 @@ ${printArea.innerHTML}
         />
         </Suspense>
       )}
+
+      <UpdateNotice onSave={handleExportJson} />
 
       {/* Aviso: se abrió con la última plantilla */}
       {startupTemplate && (

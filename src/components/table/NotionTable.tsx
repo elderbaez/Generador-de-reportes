@@ -704,7 +704,7 @@ export const CodeCell: React.FC<{
   <NumCell {...rest} className="nt-cell-code"
     label={(
       <span onClick={(e) => rest.isEditing && e.stopPropagation()}>
-        <EditableCell value={value} row={rest.index} col={0} isEditing={rest.isEditing} placeholder={placeholder} className="nt-nowrap" onCommit={onCommit} />
+        <EditableCell value={value} row={rest.index} col={0} isEditing={rest.isEditing} placeholder={placeholder} className={value.length <= 8 ? 'nt-nowrap' : ''} onCommit={onCommit} />
       </span>
     )} />
 );

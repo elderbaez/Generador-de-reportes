@@ -48,6 +48,7 @@ export const SituationBlock: React.FC<SituationBlockProps> = ({
 }) => {
   const rootRef = useRef<HTMLElement>(null);
   const [menu, setMenu] = useState<{ rowId: string; index: number; rect: DOMRect } | null>(null);
+  const longItems = rubrics.some((r) => (r.item || '').length > 8);
   const isCont = !isEditing && !!part && part.index > 0;
 
   // % efectivo y cantidad de rubros de cada grupo, y las filas en 0 % que no van a la hoja
@@ -180,7 +181,7 @@ export const SituationBlock: React.FC<SituationBlockProps> = ({
       <div className="nt-wrap rp-table">
         <table className={`nt-tbl${isEditing ? ' nt-editing' : ''}`}>
           <colgroup>
-            <col style={{ width: '9%' }} /><col style={{ width: '45%' }} /><col style={{ width: '12%' }} /><col />
+            <col style={{ width: longItems ? '20%' : '9%' }} /><col style={{ width: longItems ? '34%' : '45%' }} /><col style={{ width: '12%' }} /><col />
           </colgroup>
           <thead>
             <tr>
