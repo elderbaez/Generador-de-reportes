@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image as ImageIcon, Table2, Braces, Workflow, FileText } from 'lucide-react';
 import { UiPop } from './UiPop';
 import { getRefCatalog, RefItem } from '../utils/refs';
-import { currentVars, VarInfo } from '../utils/fields';
+import { currentVars, resolveTokens, VarInfo } from '../utils/fields';
+import { tokenNumber } from '../utils/chart';
 import './formula-input.css';
 
 /* =====================================================================
@@ -99,7 +100,7 @@ export const MentionRow: React.FC<{ x: Item; active: boolean; onHover?: () => vo
     >
       <span className="rp-fx-ico">{icon}</span>
       {x.kind === 'ref' ? (
-        <span className="rp-fx-txt"><b>{x.it.label}</b><span>{x.it.caption || '—'}</span></span>
+        <span className="rp-fx-txt"><b>{x.it.label}</b><span>{resolveTokens(x.it.caption) || '—'}</span></span>
       ) : (
         <>
           <span className="rp-fx-txt"><b>{x.v.label}</b><span>{`{${x.v.key}}`}</span></span>
@@ -115,7 +116,12 @@ export const MentionLayer: React.FC = () => {
   const stRef = useRef(st);
   stRef.current = st;
 
-  const items = useMemo<Item[]>(() => (st ? mentionItems(st.q) : []), [st]);
+  // Donde va un número (valores y meta de un gráfico) solo se ofrecen datos numéricos
+  const items = useMemo<Item[]>(() => {
+    if (!st) return [];
+    const all = mentionItems(st.q);
+    return st.f.closest('[data-mention="num"]') ? all.filter((x) => x.kind === 'var' && tokenNumber(`{${x.v.key}}`) != null) : all;
+  }, [st]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 

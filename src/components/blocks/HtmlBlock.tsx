@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { GrowText } from '../GrowText';
 import { Code2, ShieldCheck, Bot, ClipboardCopy, Download, ChevronDown, ChevronUp, Braces, Plus } from 'lucide-react';
 import { BlockConfig, ProjectData, RubricItem } from '../../types';
-import { isEditableVar, patchForVar, varList, varsUsedIn, newField, resolveVars } from '../../utils/fields';
+import { isEditableVar, patchForVar, varList, varsUsedIn, newField, progressOf, resolveVars } from '../../utils/fields';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
 import { EditDock } from '../EditDock';
 import { EditableCell } from '../table/NotionTable';
@@ -158,9 +158,9 @@ export function resolveHtmlVars(code: string, data: ProjectData, rubrics: Rubric
   };
   return code
     .replace(/\{avance:([^}\n]+)\}/g, (m, key: string) => num(rubric(key)?.percent ?? 0))
-    .replace(/\{avance_fisico\}/g, num(data.physicalProgress))
-    .replace(/\{avance_financiero\}/g, num(data.financialProgress))
-    .replace(/\{plazo\}/g, num(data.timeProgress))
+    .replace(/\{avance_fisico\}/g, num(progressOf('avance_fisico', data)))
+    .replace(/\{avance_financiero\}/g, num(progressOf('avance_financiero', data)))
+    .replace(/\{plazo\}/g, num(progressOf('plazo', data)))
     .replace(/\{pos:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})\}/g, (m, a: string, b: string) => {
       const d0 = isoDate(a), d1 = isoDate(b);
       if (!ref || !d0 || !d1 || d1 <= d0) return '0';
@@ -210,12 +210,14 @@ export const HtmlBlock: React.FC<Props> = ({ block, data, rubrics, numberIndex, 
   // Datos del informe dentro del HTML: {fecha}, {pos:inicio:fin}… (ver resolveHtmlVars)
   const raw = block.htmlCode ?? '';
   const canEditData = isEditing && !!data && !!onUpdateProjectData;
-  const code = useMemo(() => (data ? resolveHtmlVars(raw, data, rubrics, canEditData) : raw), [raw, data, rubrics, canEditData]);
+  // Cambian con el módulo de contrato, no solo con los datos del informe
+  const progress = data ? (['plazo', 'avance_fisico', 'avance_financiero'] as const).map((k) => progressOf(k, data)).join() : '';
+  const code = useMemo(() => (data ? resolveHtmlVars(raw, data, rubrics, canEditData) : raw), [raw, data, rubrics, canEditData, progress]);
   const [codeOpen, setCodeOpen] = useState(false);
 
   // Datos que usa este HTML: se muestran en una tabla para cambiarlos sin tocar el código
   const used = useMemo(() => varsUsedIn(raw).filter((k) => !COMPUTED.has(k)), [raw]);
-  const vars = useMemo(() => new Map(varList(data).map((v) => [v.key, v])), [data]);
+  const vars = useMemo(() => new Map(varList(data).map((v) => [v.key, v])), [data, progress]);
   const setVar = (key: string, value: string) => {
     if (!data || !onUpdateProjectData) return;
     const p = patchForVar(data, key, value);

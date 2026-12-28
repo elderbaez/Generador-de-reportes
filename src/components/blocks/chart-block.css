@@ -88,3 +88,7 @@
 .rp-chart-web { fill: var(--c); fill-opacity: .12; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; }
 .rp-chart-val.is-soft { font-weight: 600; fill: color-mix(in srgb, var(--rp-text, #172033) 78%, transparent); }
 .rp-chart-halo { stroke: var(--paper, #fff); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+
+/* Valor que sale de un dato del informe (@): se distingue del escrito a mano */
+.rp-chart-linked .nt-cell { color: #0369a1; text-decoration: underline dotted; text-underline-offset: 3px; }
+.rp-chart-linked.is-bad .nt-cell { color: #b91c1c; }

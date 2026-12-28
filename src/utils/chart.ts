@@ -6,6 +6,7 @@
 import type { BlockConfig, RubricItem } from '../types';
 import { detectDecimal, detectDelimiter, normalizeNumber, normalizeText, splitCsv, type CsvDecimal } from './csv';
 import { rubricStats } from './rubrics';
+import { resolveTokens } from './fields';
 
 export type ChartKind = 'hbar' | 'vbar' | 'line' | 'area' | 'pie' | 'donut' | 'combo' | 'pareto' | 'waterfall' | 'gauge' | 'rings' | 'radar';
 export type ChartLayout = 'group' | 'stack' | 'stack100';
@@ -16,7 +17,7 @@ export type ChartPalette = 'theme' | 'vivid';
 export type ChartTargetMode = 'none' | 'min' | 'max';
 
 export interface ChartSeries { id: string; name: string; color?: ChartColor }
-export interface ChartRow { id: string; label: string; values: Record<string, number | null>; color?: ChartColor; muted?: boolean }
+export interface ChartRow { id: string; label: string; values: Record<string, number | null>; /** Valores que salen de un dato del informe: serie → «{avance_fisico}» */ refs?: Record<string, string>; color?: ChartColor; muted?: boolean }
 
 export const MAX_SERIES = 8;
 /** Porciones de una torta antes de juntar las menores en «Otros» */
@@ -64,6 +65,14 @@ export function parseChartNumber(raw: string, decimal?: CsvDecimal): number | nu
   else s = s.replace(',', '.');
   const v = Number(s);
   return s === '' || isNaN(v) ? null : neg ? -v : v;
+}
+
+/** Valor escrito con @: tiene un dato del informe entre llaves */
+export const hasToken = (t: string) => /\{[A-Za-z]\w*\}/.test(t || '');
+/** Número de un dato («{avance_fisico}» → 14,6). Fechas, nombres y citas no son un número: null */
+export function tokenNumber(t: string): number | null {
+  const v = resolveTokens(t).trim();
+  return /^[^\d\[{]{0,8}\d[\d.,\s]*[^\d/:\[{]{0,10}$/.test(v) ? parseChartNumber(v) : null;
 }
 
 /** Decimales que hacen falta para no perder datos (hasta 2) */
@@ -129,6 +138,12 @@ export function chartData(b: BlockConfig, rubrics: RubricItem[] = []): ChartData
     rows = rubrics.flatMap((r, i) => (r.comment || (!b.chartRubricsAll && hasGroups && !r.group) ? []
       : [{ id: r.id, label: r.description || r.item, values: { avance: pct[i] } }]));
   }
+  // Lo escrito con @ (nombres, series y valores) se cambia por el dato
+  series = series.map((s) => ({ ...s, name: resolveTokens(s.name) }));
+  rows = rows.map((r) => ({
+    ...r, label: resolveTokens(r.label),
+    values: r.refs ? { ...r.values, ...Object.fromEntries(Object.entries(r.refs).map(([k, t]) => [k, tokenNumber(t)])) } : r.values,
+  }));
   rows = rows.filter((r) => r.label.trim() || series.some((s) => r.values[s.id] != null));
   if (b.chartSort && b.chartSort !== 'none' && !hasOwnOrder(b.chartKind)) {
     const key = (r: ChartRow) => (isSingle(b.chartKind) ? r.values[pieSeriesOf(b, series)?.id ?? ''] ?? 0
@@ -137,7 +152,7 @@ export function chartData(b: BlockConfig, rubrics: RubricItem[] = []): ChartData
     rows = [...rows].sort((x, y) => dir * (key(x) - key(y)));
   }
   const all = rows.flatMap((r) => series.map((s) => r.values[s.id])).filter((v): v is number => v != null);
-  return { series, rows, unit: fromRubrics ? '%' : b.chartUnit ?? '', decimals: b.chartDecimals ?? decimalsOf(all), fromRubrics };
+  return { series, rows, unit: fromRubrics ? '%' : resolveTokens(b.chartUnit ?? ''), decimals: b.chartDecimals ?? decimalsOf(all), fromRubrics };
 }
 
 /** Una torta muestra una sola serie: la elegida, o la primera */

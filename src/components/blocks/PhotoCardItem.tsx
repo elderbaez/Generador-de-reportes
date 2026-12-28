@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { GrowText } from '../GrowText';
+import { resolveTokens } from '../../utils/fields';
 import { stripRefTags } from '../../utils/refs';
 import { stripLeadNumber } from '../../utils/photoNumbering';
 import { PhotoItem } from '../../types';
@@ -190,7 +191,7 @@ export const PhotoCardItem: React.FC<PhotoCardItemProps> = ({
       >
         <img
           src={ph.src}
-          alt={[label, ph.caption].filter(Boolean).join(' - ') || `Fotografía de obra ${resolvedIdx + 1}`}
+          alt={[label, resolveTokens(ph.caption || '')].filter(Boolean).join(' - ') || `Fotografía de obra ${resolvedIdx + 1}`}
           className="w-full h-full transition-transform duration-75 ease-out pointer-events-none"
           style={{
             objectFit: ph.objectFit || 'cover',
@@ -405,10 +406,10 @@ export const PhotoCardItem: React.FC<PhotoCardItemProps> = ({
         ) : label ? (
           <span>
             <b className="font-bold text-[var(--rp-primary)]">{label}</b>
-            {stripLeadNumber(ph.caption || '').trim() ? ` - ${stripRefTags(stripLeadNumber(ph.caption || ''))}` : ''}
+            {stripLeadNumber(ph.caption || '').trim() ? ` - ${resolveTokens(stripRefTags(stripLeadNumber(ph.caption || '')))}` : ''}
           </span>
         ) : (
-          stripRefTags(ph.caption || '') || `Fotografía ${resolvedIdx + 1}`
+          resolveTokens(stripRefTags(ph.caption || '')) || `Fotografía ${resolvedIdx + 1}`
         )}
       </div>
 

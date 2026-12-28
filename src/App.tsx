@@ -47,7 +47,8 @@ import { MentionLayer } from './components/MentionLayer';
 import { DEFAULT_DIAGRAM } from './components/blocks/DiagramBlock';
 import { exampleTasks } from './utils/gantt';
 import { exampleChart } from './utils/chart';
-import { setReportData } from './utils/fields';
+import { setReportData, setReportProgress } from './utils/fields';
+import { reportProgress } from './utils/indicators';
 import { rowKey, rowMap, groupRows } from './utils/rows';
 import { splitItemNames } from './utils/rubrics';
 import { UpdateNotice } from './components/UpdateNotice';
@@ -206,6 +207,7 @@ export default function App() {
   // Hoja: tamaño de papel, orientación y márgenes (se cambia en el panel de Temas)
   const [pageSetup, setPageSetup] = useState<PageSetup>(() => loadPageSetup());
   setReportData(projectData); // los textos y el menú @ leen los campos del informe
+  setReportProgress(useMemo(() => reportProgress(blocks, projectData, rubrics), [blocks, projectData, rubrics]));
   setPageGeometry(pageSetup); // la paginación y los bloques leen estas medidas al dibujarse
   useEffect(() => {
     savePageSetup(pageSetup);

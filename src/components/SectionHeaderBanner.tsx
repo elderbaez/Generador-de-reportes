@@ -1,5 +1,6 @@
 import React from 'react';
 import { GrowText } from './GrowText';
+import { resolveTokens } from '../utils/fields';
 import { EyeOff } from 'lucide-react';
 
 interface SectionHeaderBannerProps {
@@ -23,7 +24,7 @@ export const ContinuationTitle: React.FC<{ title: string }> = ({ title }) => (
     style={{ height: '3.6mm', marginBottom: '1.6mm' }}
   >
     <span className="h-px flex-1 bg-slate-200" />
-    <span>{title.replace(/^\d+[.\-)]\s*/, '')} · continuación</span>
+    <span>{resolveTokens(title.replace(/^\d+[.\-)]\s*/, ''))} · continuación</span>
     <span className="h-px flex-1 bg-slate-200" />
   </div>
 );
@@ -64,7 +65,8 @@ export const SectionHeaderBanner: React.FC<SectionHeaderBannerProps> = ({
                 </span>
               )}
               <GrowText
-                value={cleanTitle}
+                /* Sin recortar el final: si no, no se puede escribir un espacio entre palabras */
+                value={title.replace(/^\d+[.\-)]\s*/, '')}
                 onChange={onUpdateTitle}
                 className="w-4/5 text-center font-bold text-[9pt] text-[var(--rp-primary)] bg-white/80 rounded px-2 border-0 outline-none ring-1 ring-slate-300 focus:ring-[#0b455b] uppercase"
                 style={{ lineHeight: '1.5em', paddingTop: 0, paddingBottom: 0 }}
@@ -78,7 +80,7 @@ export const SectionHeaderBanner: React.FC<SectionHeaderBannerProps> = ({
                   {numberIndex}.
                 </span>
               )}
-              <span className="rp-title-text">{cleanTitle || title}</span>
+              <span className="rp-title-text">{resolveTokens(cleanTitle || title)}</span>
             </div>
           )}
 

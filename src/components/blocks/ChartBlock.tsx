@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   BarChart3, BarChartHorizontal, ChartArea, ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartNoAxesGantt, ChartPie, ClipboardPaste, Donut, Gauge, Link2, LoaderCircle, Radar, Plus, Sparkles, X,
 } from 'lucide-react';
@@ -10,10 +10,11 @@ import {
 } from '../table/NotionTable';
 import { stripRefTags } from '../../utils/refs';
 import {
-  CHART_COLOR_IDS, CHART_HEIGHT, MAX_SERIES, chartColor, chartData, chartHeightMm, fmtChart, hasOwnOrder, isPie, isSingle, newChartId, paretoRows, parseChartNumber,
-  pieSeriesOf, pieSlices, ringColor, type ChartColor, type ChartKind, type ChartLayout, type ChartPalette, type ChartRow, type ChartSeries,
+  CHART_COLOR_IDS, CHART_HEIGHT, MAX_SERIES, chartColor, chartData, chartHeightMm, fmtChart, hasOwnOrder, hasToken, isPie, isSingle, newChartId, paretoRows, parseChartNumber,
+  pieSeriesOf, pieSlices, ringColor, tokenNumber, type ChartColor, type ChartKind, type ChartLayout, type ChartPalette, type ChartRow, type ChartSeries,
   type ChartSort, type ChartTargetMode,
 } from '../../utils/chart';
+import { resolveTokens } from '../../utils/fields';
 import { ChartPlot } from './ChartPlot';
 import { ChartDataModal } from './ChartDataModal';
 import './chart-block.css';
@@ -58,7 +59,10 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
   const single = isSingle(kind);
   const bars = kind === 'hbar' || kind === 'vbar';
   const isLine = kind === 'line' || kind === 'area';
-  const data = useMemo(() => chartData(block, rubrics), [block, rubrics]);
+  // Sin memo: también depende de los datos del informe (@), que no llegan por props
+  const data = chartData(block, rubrics);
+  const target = block.chartTargetRef ? tokenNumber(block.chartTargetRef) ?? undefined : block.chartTarget;
+  const drawn: BlockConfig = { ...block, chartTarget: target, chartTargetLabel: resolveTokens(block.chartTargetLabel ?? ''), chartTotalLabel: resolveTokens(block.chartTotalLabel ?? '') };
   const series = block.chartSeries ?? [];
   const rows = block.chartRows ?? [];
   const height = chartHeightMm(block, rubrics);
@@ -71,7 +75,7 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
   const combo = kind === 'combo';
   const comboLine = data.series.length < 2 ? 'accum' : block.chartCombo ?? 'accum';
   const layout: ChartLayout = block.chartLayout ?? 'group';
-  const targetOn = block.chartTarget != null;
+  const targetOn = target != null;
 
   const addSeries = () => set({ chartSeries: [...series, { id: newChartId('cs'), name: `Serie ${series.length + 1}` }] });
 
@@ -93,7 +97,7 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
       )}
 
       <figure className="rp-chart">
-        {drawable ? <ChartPlot block={block} data={data} heightMm={height} /> : (
+        {drawable ? <ChartPlot block={drawn} data={data} heightMm={height} /> : (
           <div className="rp-chart-empty no-print" onDoubleClick={onStartEditing}><BarChart3 /> {hasData && kind === 'radar' ? 'Un radar necesita al menos 3 categorías' : data.fromRubrics ? 'El informe no tiene rubros para graficar' : 'Sin datos: doble clic para cargarlos o pegarlos de Excel'}</div>
         )}
         {!!pieInfo?.negatives && isEditing && (
@@ -156,10 +160,18 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
           )}
           {(bars || isLine || combo || kind === 'gauge' || kind === 'pareto') && !(layout === 'stack100' && bars && data.series.length > 1) && (
             <DockGroup label={kind === 'pareto' ? 'Corte (%)' : kind === 'gauge' ? 'Meta' : 'Línea de meta'}>
-              <input type="text" inputMode="decimal" className="dock-input rp-chart-short" placeholder={kind === 'pareto' ? '80' : kind === 'gauge' ? 'sin meta' : 'sin línea'} key={String(block.chartTarget)}
-                defaultValue={block.chartTarget == null ? '' : String(block.chartTarget).replace('.', ',')}
+              <input type="text" inputMode="decimal" className="dock-input rp-chart-short" placeholder={kind === 'pareto' ? '80' : kind === 'gauge' ? 'sin meta' : 'sin línea'} data-mention="num" key={`${block.chartTargetRef ?? ''}|${target}`}
+                defaultValue={target == null ? '' : String(target).replace('.', ',')}
+                title={block.chartTargetRef ? `Sale de un dato del informe: ${block.chartTargetRef}` : 'Un número, o @ para tomarlo de un dato del informe'}
+                onFocus={(e) => { if (block.chartTargetRef) e.target.value = block.chartTargetRef; e.target.select(); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                onBlur={(e) => { const v = parseChartNumber(e.target.value) ?? undefined; if (v !== block.chartTarget) set({ chartTarget: v }); else if (v == null) e.target.value = ''; }} />
+                onBlur={(e) => {
+                  const t = e.target.value.trim();
+                  const ref = hasToken(t) && tokenNumber(t) != null ? t : undefined;
+                  const v = (ref ? tokenNumber(ref) : hasToken(t) ? null : parseChartNumber(t)) ?? undefined;
+                  if (ref !== block.chartTargetRef || v !== block.chartTarget) set({ chartTarget: v, chartTargetRef: ref });
+                  e.target.value = v == null ? '' : String(v).replace('.', ',');
+                }} />
               {targetOn && kind !== 'pareto' && (
                 <>
                   {!combo && <DockSegmented<ChartTargetMode> value={block.chartTargetMode ?? 'none'} onChange={(v) => set({ chartTargetMode: v })}
@@ -288,7 +300,7 @@ const ChartEditor: React.FC<{ block: BlockConfig; series: ChartSeries[]; rows: C
                       <EditableCell value={s.name} row={0} col={2 + k} isEditing placeholder="Serie" onCommit={(v) => patchSeries(s.id, { name: v })} />
                       {series.length > 1 && (
                         <button type="button" title={`Quitar la serie «${s.name}»`} aria-label={`Quitar la serie ${s.name}`}
-                          onClick={() => set({ chartSeries: series.filter((x) => x.id !== s.id), chartRows: rows.map((r) => { const { [s.id]: _, ...values } = r.values; return { ...r, values }; }) })}><X /></button>
+                          onClick={() => set({ chartSeries: series.filter((x) => x.id !== s.id), chartRows: rows.map((r) => { const { [s.id]: _, ...values } = r.values; const { [s.id]: _r, ...refs } = r.refs ?? {}; return { ...r, values, refs: Object.keys(refs).length ? refs : undefined }; }) })}><X /></button>
                       )}
                     </div>
                   </th>
@@ -302,8 +314,16 @@ const ChartEditor: React.FC<{ block: BlockConfig; series: ChartSeries[]; rows: C
                   <NumCell ops={ops} id={r.id} index={i} isEditing onOpenMenu={(rect) => setMenu({ rowId: r.id, index: i, rect })} />
                   <td><EditableCell value={r.label} row={i + 1} col={1} isEditing placeholder="Nombre…" onCommit={(v) => patchRow(r.id, { label: v })} /></td>
                   {series.map((s, k) => (
-                    <td key={s.id} className="num"><EditableCell value={showNum(r.values[s.id])} row={i + 1} col={2 + k} isEditing placeholder="—"
-                      normalize={(t) => showNum(parseChartNumber(t))} onCommit={(t) => patchRow(r.id, { values: { ...r.values, [s.id]: parseChartNumber(t) } })} /></td>
+                    <td key={s.id} className={`num${r.refs?.[s.id] ? ' rp-chart-linked' : ''}${r.refs?.[s.id] && tokenNumber(r.refs[s.id]) == null ? ' is-bad' : ''}`} data-mention="num"
+                      title={!r.refs?.[s.id] ? undefined : tokenNumber(r.refs[s.id]) == null ? 'Este dato no es un número: no se puede graficar' : `Sale de un dato del informe: ${r.refs[s.id]}`}>
+                      <EditableCell value={r.refs?.[s.id] ?? showNum(r.values[s.id])} row={i + 1} col={2 + k} isEditing placeholder="—"
+                        normalize={(t) => (hasToken(t) ? t.trim() : showNum(parseChartNumber(t)))}
+                        onCommit={(t) => {
+                          const { [s.id]: _, ...rest } = r.refs ?? {};
+                          const refs = hasToken(t) ? { ...rest, [s.id]: t } : rest;
+                          patchRow(r.id, { values: { ...r.values, [s.id]: hasToken(t) ? tokenNumber(t) : parseChartNumber(t) }, refs: Object.keys(refs).length ? refs : undefined });
+                        }} />
+                    </td>
                   ))}
                   {byRow && (
                     <td className="num">

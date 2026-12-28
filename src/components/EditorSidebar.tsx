@@ -54,7 +54,7 @@ import {
   MapPinned,
   Braces,
 } from 'lucide-react';
-import { ReportField, newField, uniqueFieldKey } from '../utils/fields';
+import { ReportField, newField, resolveTokens, uniqueFieldKey } from '../utils/fields';
 
 interface EditorSidebarProps {
   isOpen?: boolean;
@@ -898,7 +898,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                             <div className="flex items-center gap-2 min-w-0">
                               <ImageIcon className="w-4 h-4 text-sky-600 shrink-0" />
                               <div className="truncate">
-                                <span className="font-bold text-[11px] block text-slate-800 truncate">{pb.title}</span>
+                                <span className="font-bold text-[11px] block text-slate-800 truncate">{resolveTokens(pb.title)}</span>
                                 <span className="text-[9.5px] text-sky-700 font-medium block">Continúa de la hoja {pb.pageIndex + 1}</span>
                               </div>
                             </div>
@@ -921,7 +921,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                           <div className="flex items-center gap-2 min-w-0">
                             <FileText className="w-4 h-4 text-sky-600 shrink-0" />
                             <div className="truncate">
-                              <span className="font-bold text-[11px] block text-slate-800 truncate">{tb.title}</span>
+                              <span className="font-bold text-[11px] block text-slate-800 truncate">{resolveTokens(tb.title)}</span>
                               <span className="text-[9.5px] text-sky-700 font-medium block">
                                 Continúa de la hoja {tb.pageIndex + 1}{last ? '' : ' · sigue en la próxima'}
                               </span>
@@ -986,8 +986,8 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                                   >
                                     {block.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                                   </button>
-                                  <span className="text-xs font-bold text-slate-800 truncate" title={block.title}>
-                                    {block.title}
+                                  <span className="text-xs font-bold text-slate-800 truncate" title={resolveTokens(block.title)}>
+                                    {resolveTokens(block.title)}
                                   </span>
                                 </div>
 
