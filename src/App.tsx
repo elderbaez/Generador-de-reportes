@@ -797,7 +797,9 @@ export default function App() {
         if (!cs.length) return;
         const r = el.getBoundingClientRect();
         const k = r.height ? el.offsetHeight / r.height : 1; // quita el zoom de la vista
-        const head = mm((cs[0].getBoundingClientRect().top - r.top) * k);
+        // Una tabla que sigue repite su cabecera: esa la suma aparte el paginador
+        const lead = cs[0].closest<HTMLElement>('[data-chunk-lead]') ?? cs[0];
+        const head = mm((lead.getBoundingClientRect().top - r.top) * k);
         const tail = mm((r.bottom - cs[cs.length - 1].getBoundingClientRect().bottom) * k);
         const f = (next.textFrame![id] ??= {});
         if (idx === '0') f.head0 = head; else f.headN = head;
@@ -1419,7 +1421,7 @@ ${printArea.innerHTML}
               <div className="bg-sky-50 border border-sky-200 text-sky-900 text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2.5">
                 <Move className="w-4 h-4 shrink-0 text-[#0b455b]" />
                 <span>
-                  <strong>Arrastra con el mouse</strong> sobre la imagen para moverla (Pan), y usa la <strong>rueda del ratón</strong> para hacer Zoom.
+                  <strong>Arrastrá con el mouse</strong> sobre la imagen para moverla (Pan), y usá la <strong>rueda del ratón</strong> para hacer Zoom.
                 </span>
               </div>
 

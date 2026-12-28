@@ -4,7 +4,9 @@ import { ObservationsData, ObsStyle } from '../../types';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
 import { EditDock, DockGroup, DockSegmented } from '../EditDock';
 import { EditableCell } from '@/src/components/table/NotionTable';
-import { RichText, InlineRich } from '../RichText';
+import { ChunkedRichText, InlineRich } from '../RichText';
+import { obsLines } from '../../utils/blockUnits';
+import type { BlockPart } from '../../utils/photoPagination';
 import { RichEditor } from '../FormatBar';
 import './observations.css';
 
@@ -29,6 +31,10 @@ interface ObservationsBlockProps {
   numberIndex?: number | null;
   showTitle?: boolean;
   isEditing?: boolean;
+  blockId: string;
+  /** Tramo de filas que va en esta hoja, si la tabla se reparte en varias */
+  part?: BlockPart;
+  showContinuation?: boolean;
   obsStyle?: ObsStyle;
   obsLabel?: string;
   obsAttribution?: string;
@@ -88,6 +94,9 @@ export const ObservationsBlock: React.FC<ObservationsBlockProps> = ({
   numberIndex,
   showTitle = true,
   isEditing = false,
+  blockId,
+  part,
+  showContinuation = true,
   obsStyle = 'note',
   obsLabel,
   obsAttribution,
@@ -100,7 +109,12 @@ export const ObservationsBlock: React.FC<ObservationsBlockProps> = ({
   const style: ObsStyle = STYLES.some((s) => s.value === obsStyle) ? obsStyle : 'note';
   const notes = data.notes || '';
   const label = (obsLabel ?? '').trim() ? obsLabel! : DEFAULT_LABEL[style];
-  const lines = notes.split('\n').map((l) => l.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, '')).filter((l) => l.trim());
+  const isCont = !isEditing && !!part && part.index > 0;
+  const isLast = isEditing || !part || part.index === part.count - 1;
+  const from = isEditing ? 0 : part?.from ?? 0;
+  const to = isEditing ? undefined : part?.to;
+  const lines = style === 'code' || style === 'list' ? obsLines(notes, style).slice(from, to) : [];
+  const rich = <ChunkedRichText className="rp-obs-body" text={notes} measureId={blockId} from={from} to={to} />;
 
   /** Rótulo editable en el lugar (vacío vuelve al del estilo). */
   const labelCell = (className: string) => (
@@ -138,16 +152,16 @@ export const ObservationsBlock: React.FC<ObservationsBlockProps> = ({
   if (style === 'note') {
     body = (
       <div className="rp-card rp-notes rp-obs rp-obs--note border border-slate-200 rounded-[var(--rp-radius-sm)] p-2.5 bg-slate-50/70 text-[8pt] text-slate-700 leading-relaxed shadow-2xs">
-        {labelCell('rp-obs-label font-bold text-[var(--rp-label)] block mb-1')}
-        {isEditing ? editor : notes ? <RichText className="rp-obs-body" text={notes} /> : empty}
+        {!isCont && labelCell('rp-obs-label font-bold text-[var(--rp-label)] block mb-1')}
+        {isEditing ? editor : notes.trim() ? rich : empty}
       </div>
     );
   } else if (style === 'quote') {
     body = (
       <figure className="rp-obs rp-obs--quote">
         <span className="rp-obs-mark" aria-hidden><Quote /></span>
-        {isEditing ? editor : notes ? <blockquote className="rp-obs-body"><RichText text={notes} /></blockquote> : empty}
-        {(isEditing || (obsAttribution || '').trim()) && (
+        {isEditing ? editor : notes.trim() ? <blockquote>{rich}</blockquote> : empty}
+        {isLast && (isEditing || (obsAttribution || '').trim()) && (
           <figcaption className="rp-obs-attr">
             <span aria-hidden>— </span>
             <EditableCell
@@ -164,16 +178,15 @@ export const ObservationsBlock: React.FC<ObservationsBlockProps> = ({
       </figure>
     );
   } else if (style === 'code') {
-    const codeLines = notes ? notes.split('\n') : [];
     body = (
       <div className="rp-obs rp-obs--code">
         <div className="rp-obs-codehead">
           <span className="rp-obs-dots" aria-hidden><i /><i /><i /></span>
           {labelCell('rp-obs-label')}
         </div>
-        {isEditing ? editor : codeLines.length ? (
-          <ol className="rp-obs-body">
-            {codeLines.map((l, i) => <li key={i}><code>{l || ' '}</code></li>)}
+        {isEditing ? editor : lines.length ? (
+          <ol className="rp-obs-body" style={{ counterReset: `ln ${from}` }}>
+            {lines.map((l, i) => <li key={i} data-text-chunk={`${blockId}|l${from + i}`}><code>{l || ' '}</code></li>)}
           </ol>
         ) : empty}
       </div>
@@ -181,10 +194,10 @@ export const ObservationsBlock: React.FC<ObservationsBlockProps> = ({
   } else if (style === 'list') {
     body = (
       <div className="rp-obs rp-obs--list">
-        {labelCell('rp-obs-label')}
+        {!isCont && labelCell('rp-obs-label')}
         {isEditing ? editor : lines.length ? (
-          <ol className="rp-obs-body">
-            {lines.map((l, i) => <li key={i}><InlineRich text={l} /></li>)}
+          <ol className="rp-obs-body" style={{ counterReset: `it ${from}` }}>
+            {lines.map((l, i) => <li key={i} data-text-chunk={`${blockId}|l${from + i}`}><InlineRich text={l} /></li>)}
           </ol>
         ) : empty}
       </div>
@@ -194,15 +207,15 @@ export const ObservationsBlock: React.FC<ObservationsBlockProps> = ({
       <div className={`rp-obs rp-obs--callout rp-obs--${style}`} role="note">
         <span className="rp-obs-icon" aria-hidden>{CALLOUT_ICON[style]}</span>
         <div className="rp-obs-content">
-          {labelCell('rp-obs-label')}
-          {isEditing ? editor : notes ? <RichText className="rp-obs-body" text={notes} /> : empty}
+          {!isCont && labelCell('rp-obs-label')}
+          {isEditing ? editor : notes.trim() ? rich : empty}
         </div>
       </div>
     );
   }
 
   return (
-    <section className="px-5 py-2 shrink-0">
+    <section className="nt-root px-5 py-2 shrink-0">
       <SectionHeaderBanner
         numberIndex={numberIndex}
         title={title}
@@ -211,6 +224,8 @@ export const ObservationsBlock: React.FC<ObservationsBlockProps> = ({
         onUpdateTitle={onUpdateTitle}
         onToggleShowTitle={onToggleShowTitle}
         onStartEditing={onStartEditing}
+        continuation={isCont}
+        showContinuation={showContinuation}
       />
 
       {body}

@@ -4,7 +4,7 @@ import { ganttLayoutMm, ganttRowsFor } from './gantt';
 import { pageCapacityFor, blockInnerWidthMm } from './pageSetup';
 import { estimateDocContentMm } from './docLayout';
 import { rowMap } from './rows';
-import { splitMdChunks, CHUNK_GAP_MM, estimateChunkMm } from './mdChunks';
+import { blockUnits, CONT_TITLE_MM, type BlockUnits, type Unit } from './blockUnits';
 
 export interface PhotoDistributionResult {
   pagePhotosMap: Record<number, PhotoItem[]>;
@@ -13,18 +13,21 @@ export interface PhotoDistributionResult {
   effectiveBlocks: BlockConfig[];
   totalRequiredPages: number;
   /**
-   * Bloques de texto repartidos en varias hojas: tramos de trozos (ver mdChunks)
-   * por hoja. Solo aparecen los bloques que de verdad se cortan.
+   * Bloques repartidos en varias hojas (textos, tablas, listas, documentos…): tramos de
+   * pedazos (ver blockUnits) por hoja. Solo aparecen los bloques que de verdad se cortan.
    */
   textParts: Record<string, TextPart[]>;
 }
 
 export interface TextPart {
   page: number;
-  /** Trozos [from, to) de splitMdChunks(textContent) */
+  /** Pedazos [from, to) de blockUnits (trozos de texto, filas de tabla, ítems…) */
   from: number;
   to: number;
 }
+
+/** Tramo que le toca dibujar a una hoja */
+export interface BlockPart { from: number; to: number; index: number; count: number }
 
 // 250mm safe printable content height for A4 (297mm total - 12mm running header - 14mm footer - 21mm margins/safe buffer)
 // This strictly prevents the red 297mm cutline overflow indicator from triggering.
@@ -180,9 +183,9 @@ export interface MeasuredHeights {
   blocks: Record<string, number>;
   /** Alto de cada tarjeta de foto, por "id|columnas|alto". */
   photos: Record<string, number>;
-  /** Alto de cada trozo de texto, por "idBloque|claveTrozo" (ver mdChunks). */
+  /** Alto de cada pedazo (trozo de texto, fila de tabla…), por "idBloque|clave" (ver blockUnits). */
   chunks?: Record<string, number>;
-  /** Bloques de texto: lo que ocupa el bloque fuera del texto (título y rellenos), en mm. */
+  /** Lo que ocupa el bloque fuera de sus pedazos (título, cabecera y rellenos), en mm. */
   textFrame?: Record<string, { head0?: number; headN?: number; tail?: number }>;
 }
 
@@ -218,6 +221,62 @@ export function distributePhotosAcrossPages(
 
   // Filas de módulos lado a lado: se ubican juntos, como una sola pieza
   const rows = rowMap(blocks);
+
+  const heightOf = (id: string, u: Unit) => measured?.chunks?.[`${id}|${u.key}`] ?? u.est;
+  const sumOf = (id: string, units: Unit[]) => units.reduce((n, u, k) => n + (k ? u.gap ?? 0 : 0) + heightOf(id, u), 0);
+  const unitsCtx = {
+    rubrics, pendings, observations, blocks,
+    fits: (id: string, units: Unit[]) => sumOf(id, units) <= pageCapacityMm(1) - 12,
+  };
+
+  /** Ubica un bloque hecho de pedazos: en la hoja actual, en la siguiente, o cortado entre varias. */
+  const placeUnits = (block: BlockConfig, { units, whole, minFirst, ...est }: BlockUnits) => {
+    const frame = measured?.textFrame?.[block.id] ?? {};
+    const head0 = frame.head0 ?? est.head0;
+    const headN = frame.headN ?? est.headN;
+    const tail = frame.tail ?? est.tail;
+    const h = units.map((u) => heightOf(block.id, u));
+    const gap = (k: number, from: number) => (k > from ? units[k].gap ?? 0 : 0);
+
+    // Entero si entra en una hoja; si no, empieza acá siempre que quepa un mínimo
+    const total = head0 + sumOf(block.id, units) + tail;
+    let first = Math.min(minFirst, units.length);
+    while (first < units.length && units[first - 1].keep) first++;
+    const min = head0 + sumOf(block.id, units.slice(0, first)) + tail;
+    const pageIsEmpty = availableHeightMm >= pageCapacityMm(currentPage);
+    const need = whole && total <= pageCapacityMm(currentPage + 1) ? total : Math.min(min, pageCapacityMm(currentPage + 1));
+    if (!pageIsEmpty && (block.forceNewPage || need > availableHeightMm)) {
+      currentPage++;
+      availableHeightMm = pageCapacityMm(currentPage);
+    }
+
+    const parts: TextPart[] = [];
+    let page = currentPage;
+    let room = availableHeightMm;
+    let used = head0;
+    let from = 0;
+    for (let k = 0; k < units.length; k++) {
+      if (k > from && used + gap(k, from) + h[k] + tail > room) {
+        // Un título (o un grupo) no queda solo al pie de la hoja: pasa con lo que le sigue
+        let cut = k;
+        while (cut > from && units[cut - 1].keep) cut--;
+        if (cut === from) cut = k;
+        parts.push({ page, from, to: cut });
+        page++;
+        room = pageCapacityMm(page);
+        from = cut;
+        const rep = units[cut].headIdx;
+        used = headN + (rep !== undefined ? h[rep] : 0);
+        for (let j = cut; j < k; j++) used += gap(j, from) + h[j];
+      }
+      used += gap(k, from) + h[k];
+    }
+    parts.push({ page, from, to: units.length });
+    if (parts.length > 1) textParts[block.id] = parts;
+    effectiveBlocks.push({ ...block, pageIndex: parts[0].page });
+    currentPage = page;
+    availableHeightMm = Math.max(0, room - used - tail);
+  };
 
   for (const block of orderedBlocks) {
     if (!block.enabled) {
@@ -358,6 +417,7 @@ export function distributePhotosAcrossPages(
     } else if (block.type === 'gantt' && ganttRowsFor(block, ganttRubrics).shown.length) {
       // Cronograma: filas de alto fijo; si no entra, sigue en la hoja siguiente repitiendo la escala
       const L = ganttLayoutMm(block);
+      if (block.showTitle !== false && block.showContinuationTitle !== false) L.headN += CONT_TITLE_MM;
       // Las mismas filas que dibuja la hoja (con los rubros de la primera tabla, como ReportSheet)
       const n = ganttRowsFor(block, ganttRubrics).shown.length;
       const pageIsEmpty = availableHeightMm >= pageCapacityMm(currentPage);
@@ -389,49 +449,12 @@ export function distributePhotosAcrossPages(
       effectiveBlocks.push({ ...block, pageIndex: parts[0].page });
       currentPage = page;
       availableHeightMm = Math.max(0, room - used);
-    } else if (block.type === 'text' && (block.textContent || '').trim()) {
-      // Texto: se reparte por trozos (renglones, ítems, párrafos) entre las hojas que haga falta
-      const chunks = splitMdChunks(block.textContent || '');
-      const frame = measured?.textFrame?.[block.id] ?? {};
-      const titleMm = block.showTitle !== false ? 9.5 : 0;
-      const head0 = frame.head0 ?? 3.6 + titleMm;
-      const headN = frame.headN ?? 3.6;
-      const tail = frame.tail ?? 3.6;
-      const h = chunks.map((c) => measured?.chunks?.[`${block.id}|${c.key}`] ?? estimateChunkMm(c));
-      const gap = (k: number, from: number) => (k > from ? CHUNK_GAP_MM[chunks[k].kind] : 0);
-
-      // ¿Entra al menos el título y el primer trozo en lo que queda de la hoja?
-      const pageIsEmpty = availableHeightMm >= pageCapacityMm(currentPage);
-      if (!pageIsEmpty && (block.forceNewPage || head0 + h[0] + tail > availableHeightMm)) {
-        currentPage++;
-        availableHeightMm = pageCapacityMm(currentPage);
-      }
-      const parts: TextPart[] = [];
-      let page = currentPage;
-      let room = availableHeightMm;
-      let used = head0;
-      let from = 0;
-      for (let k = 0; k < chunks.length; k++) {
-        const need = gap(k, from) + h[k];
-        if (k > from && used + need + tail > room) {
-          // Un título no queda solo al pie de la hoja: pasa con lo que le sigue
-          let cut = k;
-          while (cut - 1 > from && chunks[cut - 1].kind === 'heading') cut--;
-          parts.push({ page, from, to: cut });
-          page++;
-          room = pageCapacityMm(page);
-          from = cut;
-          used = headN;
-          for (let j = cut; j < k; j++) used += gap(j, from) + h[j];
-        }
-        used += gap(k, from) + h[k];
-      }
-      parts.push({ page, from, to: chunks.length });
-      if (parts.length > 1) textParts[block.id] = parts;
-      effectiveBlocks.push({ ...block, pageIndex: parts[0].page });
-      currentPage = page;
-      availableHeightMm = Math.max(0, room - used - tail);
     } else {
+      const u = blockUnits(block, unitsCtx);
+      if (u) {
+        placeUnits(block, u);
+        continue;
+      }
       const blockH = measured?.blocks[block.id] ?? estimateBlockHeightMm(block, rubrics, pendings, observations);
       // Salta de hoja si se pidió o si no entra, salvo que la hoja actual esté vacía.
       const pageIsEmpty = availableHeightMm >= pageCapacityMm(currentPage);

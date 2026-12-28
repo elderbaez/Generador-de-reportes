@@ -13,7 +13,8 @@ import {
 import { GanttBlock, MapBlock, ContractMetricsBlock, SituationBlock, SCurveBlock, WeatherBlock } from './blocks/lazyBlocks';
 import { HeaderBlock, InlineText } from './blocks/HeaderBlock';
 import { CoverBlock } from './blocks/CoverBlock';
-import { TocBlock, buildToc } from './blocks/TocBlock';
+import { TocBlock } from './blocks/TocBlock';
+import { buildToc } from '../utils/toc';
 import { HtmlBlock } from './blocks/HtmlBlock';
 import { DiagramBlock } from './blocks/DiagramBlock';
 import { RefsContext, buildRefIndex, buildRefCatalog, setRefCatalog } from '../utils/refs';
@@ -152,7 +153,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
 }) => {
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentHeightMm, setContentHeightMm] = useState<number>(0);
-  const [isOverflowing, setIsOverflowing] = useState<boolean>(false);
+  const [overflows, setIsOverflowing] = useState<boolean>(false);
 
   // Measure content height in mm (1mm = 3.7795px at standard 96dpi)
   useEffect(() => {
@@ -201,7 +202,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
   // Tramos de bloques de texto que siguen en esta hoja (no se muestran mientras se edita:
   // el editor tiene todo el texto junto, en la hoja donde empieza el bloque)
   const continuationTextOnThisPage = blocks
-    .filter((b) => (b.type === 'text' || b.type === 'gantt') && b.enabled && b.pageIndex !== pageIndex && b.id !== inlineEditingBlockId)
+    .filter((b) => b.type !== 'photos' && b.enabled && b.pageIndex !== pageIndex && b.id !== inlineEditingBlockId)
     .map((b) => ({ block: b, idx: allTextParts?.[b.id]?.findIndex((p) => p.page === pageIndex) ?? -1 }))
     .filter((x) => x.idx > 0);
   const textPartOf = (b: BlockConfig) => {
@@ -271,6 +272,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
     !!inlineEditingBlockId &&
     (pageBlocks.some((b) => b.id === inlineEditingBlockId) ||
       continuationPhotoBlocksOnThisPage.some((b) => b.id === inlineEditingBlockId));
+  // Editando, el bloque se ve entero en su primera hoja; al terminar se vuelve a repartir: no es un exceso
+  const isOverflowing = overflows && !pageIsEditing;
 
   /* ---------- Barra de acciones del bloque (subir, bajar, hoja, editar…) ----------
      Vive FUERA de la hoja, a la derecha del bloque señalado, para no tapar nada editable.
@@ -470,6 +473,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
       case 'toc':
         return (
           <TocBlock
+            part={textPartOf(block)}
             block={block}
             entries={buildToc(blocks, (id) => {
               const b = blocks.find((x) => x.id === id);
@@ -496,6 +500,9 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
         const blockRubrics = block.rubricsItems ?? rubrics;
         return (
           <SituationBlock
+            part={textPartOf(block)}
+            showContinuation={block.showContinuationTitle !== false}
+            blockId={block.id}
             rubrics={blockRubrics}
             title={block.title}
             numberIndex={numIdx}
@@ -520,6 +527,9 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
         const blockPendings = block.pendingsItems ?? pendings;
         return (
           <PendingBoxBlock
+            part={textPartOf(block)}
+            showContinuation={block.showContinuationTitle !== false}
+            blockId={block.id}
             pendings={blockPendings}
             title={block.title}
             numberIndex={numIdx}
@@ -652,6 +662,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
       case 'specs':
         return (
           <SpecsBlock
+            part={textPartOf(block)}
+            showContinuation={block.showContinuationTitle !== false}
             blockId={block.id}
             title={block.title}
             numberIndex={numIdx}
@@ -684,6 +696,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
       case 'scurve':
         return (
           <SCurveBlock
+            part={textPartOf(block)}
+            showContinuation={block.showContinuationTitle !== false}
             blockId={block.id}
             title={block.title}
             numberIndex={block.enabled && block.showTitle !== false ? getBlockNumberIndex(block.id) : null}
@@ -716,6 +730,9 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
       case 'observations':
         return (
           <ObservationsBlock
+            part={textPartOf(block)}
+            showContinuation={block.showContinuationTitle !== false}
+            blockId={block.id}
             data={block.obsNotes !== undefined ? { ...observations, notes: block.obsNotes } : observations}
             title={block.title}
             numberIndex={block.enabled && block.showTitle !== false ? getBlockNumberIndex(block.id) : null}
@@ -767,6 +784,9 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
       case 'document':
         return (
           <DocumentBlock
+            part={textPartOf(block)}
+            showContinuation={block.showContinuationTitle !== false}
+            blockId={block.id}
             title={block.title}
             numberIndex={block.enabled && block.showTitle !== false ? getBlockNumberIndex(block.id) : null}
             showTitle={block.showTitle ?? true}
@@ -966,6 +986,16 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                 />
               </span>
             )}
+            {block.type !== 'photos' && block.type !== 'text' && (allTextParts?.[block.id]?.length ?? 0) > 1 && (
+              <button
+                type="button"
+                onClick={() => onUpdateBlockConfig?.(block.id, { showContinuationTitle: block.showContinuationTitle === false })}
+                className={`dock-btn ghost${block.showContinuationTitle !== false ? ' on' : ''}`}
+                title="Este bloque sigue en otras hojas: mostrar arriba de cada una su título con «continuación»"
+              >
+                Título en continuación
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onToggleForcePageBreak(block.id)}
@@ -1128,11 +1158,11 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
           {continuationTextOnThisPage.map(({ block: tBlock, idx }) => (
             <div
               key={`cont-text-${tBlock.id}`}
-              data-text-part={tBlock.type === 'text' ? `${tBlock.id}|${idx}` : undefined}
+              data-text-part={tBlock.type !== 'gantt' ? `${tBlock.id}|${idx}` : undefined}
               data-block-type={tBlock.type}
               onDoubleClick={() => onSetInlineEditingBlockId(tBlock.id)}
               className={`rp-block rp-block-${tBlock.type} rp-block-cont group relative flow-root cursor-pointer`}
-              title="Doble clic para editar este texto"
+              title="Doble clic para editar este bloque"
             >
               <Suspense fallback={<div style={{ minHeight: 40 }} />}>{renderBlockContent(tBlock)}</Suspense>
             </div>
@@ -1156,7 +1186,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
               <Move className="w-8 h-8 mb-2 text-slate-300" />
               <p className="text-sm font-semibold text-slate-600">Hoja A4 Vacía</p>
               <p className="text-xs max-w-sm mt-1 text-slate-400 mb-4">
-                Esta página no tiene bloques asignados. Puedes mover secciones aquí desde el editor o
+                Esta página no tiene bloques asignados. Podés mover secciones aquí desde el editor o
                 insertar un bloque nuevo en esta posición:
               </p>
               {onInsertBlock && (
@@ -1180,7 +1210,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                     key={block.id}
                     onDoubleClick={() => onSetInlineEditingBlockId(block.id)}
                     data-measure-block={block.type !== 'photos' && !inRow ? block.id : undefined}
-                    data-text-part={block.type === 'text' && !inRow ? `${block.id}|0` : undefined}
+                    data-text-part={block.type !== 'photos' && block.type !== 'gantt' && !inRow ? `${block.id}|0` : undefined}
                     data-block-type={block.type}
                     onMouseEnter={(e) => showRail(block.id, e.currentTarget)}
                     onMouseLeave={hideRailSoon}
@@ -1284,8 +1314,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                       <span>Editando: Pie de página (se repite en todas las hojas)</span>
                     </span>
                     <button type="button" onClick={() => onSetInlineEditingBlockId(null)} title="Finalizar edición"
-                      className="bg-[#f4c84a] hover:bg-[#fed35b] text-[#0b455b] text-[10.5px] font-bold px-3 py-0.5 rounded flex items-center gap-1 shadow-sm transition-colors cursor-pointer">
-                      <Check className="w-3 h-3 font-bold" /><span>Listo</span>
+                      className="dock-btn accent">
+                      <Check className="w-3 h-3" /><span>Listo</span>
                     </button>
                   </EditDock>
                   <EditDock slot="hint">
