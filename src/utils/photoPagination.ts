@@ -1,3 +1,4 @@
+import { summaryRowCount } from './scurve';
 import { BlockConfig, PhotoItem, RubricItem, PendingItem, ObservationsData } from '../types';
 import { ganttLayoutMm, ganttRowsFor } from './gantt';
 import { pageCapacityFor, blockInnerWidthMm } from './pageSetup';
@@ -142,7 +143,9 @@ export function estimateBlockHeightMm(
     case 'scurve': {
       // Alturas medidas del bloque renderizado a 210 mm de ancho (modo lectura/impresión)
       const KPI_MM: Record<string, number> = { cards: 31, strip: 16, rings: 38, panel: 33 };
-      const rows = block.scurveData ? block.scurveData.length : 8; // sin datos = 8 períodos de ejemplo
+      const rows = block.scurveMode === 'series'
+        ? summaryRowCount(block.scurvePlanned, block.scurveActual, block.scurveTableStep)
+        : block.scurveData ? block.scurveData.length : 8; // sin datos = 8 períodos de ejemplo
       const kpiMm = block.showIndicators !== false ? KPI_MM[block.kpiVariant ?? 'cards'] ?? 31 : 0;
       const chartMm = (block.scurveChartHeightMm ?? 52) + 13; // gráfico + cabecera y márgenes
       const tableMm = block.showTable !== false ? 6.5 + Math.max(1, rows) * 6.1 : 0;
