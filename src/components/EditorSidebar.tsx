@@ -766,7 +766,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                     {
                       type: 'chart' as BlockType,
                       title: 'Gráfico',
-                      desc: 'Barras, líneas, torta, Pareto, cascada, medidor, radar… se pega de Excel o sale de los rubros',
+                      desc: 'Barras, líneas, torta, Pareto, cascada, medidor, anillos, radar… se pega de Excel o sale de los rubros',
                       icon: <ChartPie className="w-4 h-4 text-[#0b455b]" />,
                     },
                     {

@@ -397,6 +397,8 @@ export interface BlockConfig {
   chartCombo?: 'accum' | 'last';
   /** Cascada: nombre de la barra final */
   chartTotalLabel?: string;
+  /** Anillos: fila que va más grande */
+  chartHighlight?: string;
   chartTarget?: number;
   chartTargetMode?: import('./utils/chart').ChartTargetMode;
   chartTargetLabel?: string;

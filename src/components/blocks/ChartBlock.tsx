@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  BarChart3, BarChartHorizontal, ChartArea, ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartNoAxesGantt, ChartPie, ClipboardPaste, Donut, Gauge, Link2, Radar, Plus, Sparkles, X,
+  BarChart3, BarChartHorizontal, ChartArea, ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartNoAxesGantt, ChartPie, ClipboardPaste, Donut, Gauge, Link2, LoaderCircle, Radar, Plus, Sparkles, X,
 } from 'lucide-react';
 import type { BlockConfig, RubricItem } from '../../types';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
@@ -11,7 +11,7 @@ import {
 import { stripRefTags } from '../../utils/refs';
 import {
   CHART_COLOR_IDS, CHART_HEIGHT, MAX_SERIES, chartColor, chartData, chartHeightMm, fmtChart, hasOwnOrder, isPie, isSingle, newChartId, paretoRows, parseChartNumber,
-  pieSeriesOf, pieSlices, type ChartColor, type ChartKind, type ChartLayout, type ChartPalette, type ChartRow, type ChartSeries,
+  pieSeriesOf, pieSlices, ringColor, type ChartColor, type ChartKind, type ChartLayout, type ChartPalette, type ChartRow, type ChartSeries,
   type ChartSort, type ChartTargetMode,
 } from '../../utils/chart';
 import { ChartPlot } from './ChartPlot';
@@ -46,6 +46,7 @@ const KINDS: { value: ChartKind; label: React.ReactNode }[] = [
   { value: 'pareto', label: icon(<ChartBarDecreasing className="rp-chart-turn" />, 'Pareto: las causas que más pesan') },
   { value: 'waterfall', label: icon(<ChartNoAxesGantt className="rp-chart-turn" />, 'Cascada: de un valor inicial al final') },
   { value: 'gauge', label: icon(<Gauge />, 'Medidor') },
+  { value: 'rings', label: icon(<LoaderCircle />, 'Anillos') },
   { value: 'radar', label: icon(<Radar />, 'Radar') },
 ];
 
@@ -169,6 +170,15 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
               )}
             </DockGroup>
           )}
+          {kind === 'rings' && data.rows.length > 1 && (
+            <label className="dock-group" title="El anillo elegido va más grande que los demás">
+              <span className="dock-label">Destacar</span>
+              <select className="dock-input" value={data.rows.some((r) => r.id === block.chartHighlight) ? block.chartHighlight : ''} onChange={(e) => set({ chartHighlight: e.target.value || undefined })}>
+                <option value="" style={{ color: '#0f172a' }}>Ninguno</option>
+                {data.rows.map((r) => <option key={r.id} value={r.id} style={{ color: '#0f172a' }}>{r.label || 'Sin nombre'}</option>)}
+              </select>
+            </label>
+          )}
           {kind === 'waterfall' && (
             <label className="dock-group" title="La primera fila es el punto de partida; las demás suman o restan. Esta barra se calcula sola.">
               <span className="dock-label">Barra final</span>
@@ -252,6 +262,9 @@ const ChartEditor: React.FC<{ block: BlockConfig; series: ChartSeries[]; rows: C
   const single = isSingle(block.chartKind);
   const byRow = single || series.length === 1;
   const slices = pie ? new Map(pieSlices({ ...block, chartGroupOthers: false }, chartData(block)).slices.map((s) => [s.id, s.color])) : null;
+  // Mismo orden y cantidad que en el dibujo: de ahí sale el color automático de cada anillo
+  const ringData = block.chartKind === 'rings' ? chartData(block) : null;
+  const rings = ringData?.rows.filter((r) => r.values[pieSeriesOf(block, ringData.series)?.id ?? ''] != null).map((r) => r.id);
   return (
     <div ref={rootRef} className="nt-root rp-chart-editor no-print">
       {block.chartKind === 'waterfall' && <div className="rp-chart-note">La primera fila es el punto de partida; las demás suman o restan (con signo −). La barra final se calcula sola.</div>}
@@ -295,7 +308,7 @@ const ChartEditor: React.FC<{ block: BlockConfig; series: ChartSeries[]; rows: C
                   {byRow && (
                     <td className="num">
                       <PillSelectCell<ChartColor | 'auto'> value={r.color ?? 'auto'} row={i + 1} col={2 + series.length} isEditing caption="Color"
-                        options={colorOptions(block.chartPalette, slices?.get(r.id) ?? chartColor(block.chartPalette, 0, series[0]?.color))}
+                        options={colorOptions(block.chartPalette, slices?.get(r.id) ?? (rings ? ringColor(block.chartPalette, rings.indexOf(r.id), rings.length) : chartColor(block.chartPalette, 0, series[0]?.color)))}
                         onChange={(v) => patchRow(r.id, { color: v === 'auto' ? undefined : v })} />
                     </td>
                   )}

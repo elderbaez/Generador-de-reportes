@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import {
   MUTED_COLOR, axisFormatter, chartColor, fmtChart, niceScale, paretoRows, pieSeriesOf, waterSteps, withUnit,
-  type ChartRow, type NiceScale,
+  type ChartRow, type NiceScale, ringColor,
 } from '../../utils/chart';
+import { GlassRingArc } from '../GlassRingArc';
 import { BAR_MAX, FS, Hatch, barPath, color, textW, wrap, type PlotProps } from './chartDraw';
 
 /* =====================================================================
@@ -316,6 +317,71 @@ export const Gauges: React.FC<PlotProps> = ({ block, data, H, box }) => {
         })}
       </Svg>
     </>
+  );
+};
+
+/* ---------- Anillos (como los indicadores del contrato) ---------- */
+
+export const Rings: React.FC<PlotProps> = ({ block, data, H, box }) => {
+  const s = pieSeriesOf(block, data.series);
+  const rows = data.rows.filter((r) => r.values[s?.id ?? ''] != null);
+  const { unit, decimals } = data;
+  const vals = rows.map((r) => r.values[s.id]!);
+  const pct = isPct(unit);
+  // En % la vuelta entera es 100; en otra unidad, un número redondo que se aclara adentro
+  const max = pct ? 100 : niceScale(0, Math.max(...vals, 0) || 1, 4).max;
+  const big = rows.findIndex((r) => r.id === block.chartHighlight);
+  const size = 9.3;
+  const w = (t: string) => textW(t, box.font, size, 800) * 1.02;
+  // Cuántos por renglón: los que dejan el anillo más grande sin apretar los nombres
+  const plan = (cols: number) => {
+    const cw = box.w / cols;
+    const lines = rows.map((r) => wrap(r.label.toUpperCase(), cw - 10, 2, w));
+    const head = Math.max(1, ...lines.map((l) => l.length)) * 11 + 6;
+    return { cols, cw, lines, head, R: Math.min(cw / 2 - 6, (H / Math.ceil(rows.length / cols) - head - 12) / 2, 80) };
+  };
+  const best = rows.map((_, i) => plan(i + 1)).reduce((a, b) => (b.R > a.R + 0.5 ? b : a));
+  const { cols, cw, lines, head } = best;
+  const full = Math.max(10, best.R);
+  const ch = H / Math.ceil(rows.length / cols);
+  return (
+    <Svg W={box.w} H={H} title={block.title}>
+      {rows.map((r, i) => {
+        const line = Math.floor(i / cols);
+        const inRow = Math.min(cols, rows.length - line * cols);
+        const cx = (box.w - inRow * cw) / 2 + cw * ((i % cols) + 0.5);
+        const top = ch * line + Math.max(0, (ch - head - full * 2 - 4) / 2);
+        const main = i === big;
+        const R = big >= 0 && !main ? full * 0.83 : full;
+        const T = R * 0.31, cy = top + head + R + 2;
+        const v = vals[i];
+        const num = fmtChart(v, decimals);
+        const txt = pct ? `${num}%` : num;
+        const of = pct ? '' : `de ${withUnit(axisFormatter(max, max / 4)(max), unit)}`;
+        const inner = (R - T) * 1.66;
+        const fs = Math.min(R * 0.34, (inner * 100) / textW(txt, box.font, 100, 800));
+        return (
+          <g key={r.id}>
+            <title>{`${r.label}: ${withUnit(num, unit)}`}</title>
+            {lines[i].map((t, k) => (
+              <text key={k} x={cx} y={top + head - 8 - (lines[i].length - 1 - k) * 11} textAnchor="middle" className="rp-chart-lbl rp-chart-ringlbl"
+                style={{ fontSize: size, fontWeight: main ? 800 : 700, opacity: big >= 0 && !main ? 0.8 : 1 }}>{t}</text>
+            ))}
+            <g className="rp-chart-mark rp-chart-ring" transform={`rotate(-90 ${cx} ${cy})`}>
+              <GlassRingArc cx={cx} cy={cy} r={R - T / 2} sw={T} value={(Math.max(0, v) / max) * 100}
+                color={ringColor(block.chartPalette, i, data.fromRubrics ? 99 : rows.length, r.color ?? (data.fromRubrics ? s.color : undefined))} />
+            </g>
+            {block.chartShowValues !== false && (
+              <>
+                <text x={cx} y={cy + (of ? fs * 0.1 : fs * 0.35)} textAnchor="middle" className="rp-chart-total" style={{ fontSize: fs }}>{txt}</text>
+                {of && <text x={cx} y={cy + fs * 0.1 + Math.min(10, R * 0.22)} textAnchor="middle" className="rp-chart-tick"
+                  style={{ fontSize: Math.min(9, R * 0.18, inner / (of.length * 0.55)) }}>{of}</text>}
+              </>
+            )}
+          </g>
+        );
+      })}
+    </Svg>
   );
 };
 

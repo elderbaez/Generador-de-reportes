@@ -7,7 +7,7 @@ import type { BlockConfig, RubricItem } from '../types';
 import { detectDecimal, detectDelimiter, normalizeNumber, normalizeText, splitCsv, type CsvDecimal } from './csv';
 import { rubricStats } from './rubrics';
 
-export type ChartKind = 'hbar' | 'vbar' | 'line' | 'area' | 'pie' | 'donut' | 'combo' | 'pareto' | 'waterfall' | 'gauge' | 'radar';
+export type ChartKind = 'hbar' | 'vbar' | 'line' | 'area' | 'pie' | 'donut' | 'combo' | 'pareto' | 'waterfall' | 'gauge' | 'rings' | 'radar';
 export type ChartLayout = 'group' | 'stack' | 'stack100';
 export type ChartSort = 'none' | 'desc' | 'asc';
 export type ChartColor = 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8';
@@ -40,6 +40,11 @@ export const CHART_COLOR_IDS: ChartColor[] = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'
 export const chartColor = (palette: ChartPalette | undefined, slot: number, own?: ChartColor) => {
   const list = PALETTES[palette ?? 'theme'];
   return list[own ? CHART_COLOR_IDS.indexOf(own) : slot % list.length];
+};
+/** Anillos: cada uno con su color, los mismos de los indicadores del contrato. Si son muchos o vienen de los rubros, uno solo. */
+export const ringColor = (palette: ChartPalette | undefined, i: number, count: number, own?: ChartColor) => {
+  if (own || palette === 'vivid' || count > 8) return chartColor(palette, count > 8 ? 0 : i, own);
+  return ['var(--rp-ind-1, #1f6487)', 'var(--rp-ind-2, #c99326)', 'var(--rp-ind-3, #5a9a3c)'][i] ?? chartColor(palette, i);
 };
 export const MUTED_COLOR = '#a3acb8';
 
@@ -105,7 +110,7 @@ export function niceScale(lo: number, hi: number, count = 5): NiceScale {
 
 export const isPie = (k?: ChartKind) => k === 'pie' || k === 'donut';
 /** Los que muestran una sola serie (si hay varias se elige cuál) */
-export const isSingle = (k?: ChartKind) => isPie(k) || k === 'pareto' || k === 'waterfall' || k === 'gauge';
+export const isSingle = (k?: ChartKind) => isPie(k) || k === 'pareto' || k === 'waterfall' || k === 'gauge' || k === 'rings';
 /** Tienen su propio orden: no se reordenan */
 export const hasOwnOrder = (k?: ChartKind) => k === 'pareto' || k === 'waterfall';
 const RUBRIC_SERIES: ChartSeries = { id: 'avance', name: 'Avance' };
@@ -210,6 +215,7 @@ export function chartHeightMm(b: BlockConfig, rubrics: RubricItem[] = []): numbe
   }
   if (b.chartHeightMm) return b.chartHeightMm;
   if (b.chartKind === 'gauge') return Math.min(CHART_HEIGHT.max, Math.max(1, Math.ceil(chartData(b, rubrics).rows.length / 4)) * 42);
+  if (b.chartKind === 'rings') return Math.min(CHART_HEIGHT.max, Math.max(1, Math.ceil(chartData(b, rubrics).rows.length / 5)) * 36);
   return b.chartKind === 'radar' ? 85 : CHART_HEIGHT.def;
 }
 
