@@ -1231,9 +1231,9 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                     style={inRow ? { flexGrow: block.colWeight || 1 } : undefined}
                     className={`rp-block rp-block-${block.type}${inRow ? ' rp-col' : ''} group relative flow-root transition-all cursor-pointer ${block.type === 'cover' ? 'flex-1 min-h-0 flex flex-col ' : ''}${
                       inlineEditingBlockId === block.id
-                        ? 'z-[60] ring-2 ring-[#0b455b] ring-offset-2 rounded-lg bg-white shadow-2xl'
+                        ? 'is-editing z-[60] ring-2 ring-[#0b455b] ring-offset-2 rounded-lg bg-white shadow-2xl'
                         : rail?.id === block.id
-                          ? 'outline outline-1 outline-dashed outline-sky-400/70 -outline-offset-1 rounded-sm'
+                          ? 'is-pointed'
                           : ''
                     }`}
                     title="Doble clic para editar este bloque"

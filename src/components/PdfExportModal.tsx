@@ -101,7 +101,8 @@ export const PdfExportModal: React.FC<Props> = ({ totalPages, onClose, onPrint, 
       const blob = await renderSheetsToPdf(sel, title, (page, total) => setGen({ page, total }));
       setResult({ blob, preset: sel });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      // Una imagen que no se pudo copiar llega como un evento, no como un error con texto
+      const msg = e instanceof Error ? e.message : 'una imagen no se pudo cargar. Revisá la conexión a internet y volvé a intentar.';
       setErr(/html-to-image|Failed to fetch dynamically|module/i.test(msg)
         ? 'Falta instalar el paquete "html-to-image" en el proyecto (en AI Studio: agregar la dependencia html-to-image).'
         : `No se pudo armar el PDF: ${msg}`);
