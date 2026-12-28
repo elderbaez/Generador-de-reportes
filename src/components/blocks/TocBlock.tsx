@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveTokens } from '../../utils/fields';
 import { BlockConfig } from '../../types';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
 import { EditDock, DockCheck } from '../EditDock';
@@ -40,7 +41,7 @@ export const TocBlock: React.FC<Props> = ({ block, entries, part, isEditing = fa
       {entries.slice(part?.from ?? 0, part?.to).map((e) => (
         <li key={e.key} data-text-chunk={`${block.id}|${e.key}`} className={`rp-toc-row rp-toc-row--${e.level === 0 ? 'main' : 'sub'}`}>
           {e.num != null && <span className="rp-toc-num">{e.num}.</span>}
-          <span className="rp-toc-title">{e.title}</span>
+          <span className="rp-toc-title">{resolveTokens(e.title)}</span>
           <span className="rp-toc-dots" aria-hidden />
           <span className="rp-toc-page">{Math.max(1, e.page)}</span>
         </li>

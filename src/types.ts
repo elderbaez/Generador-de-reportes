@@ -400,6 +400,8 @@ export interface BlockConfig {
   /** Anillos: fila que va más grande */
   chartHighlight?: string;
   chartTarget?: number;
+  /** Meta que sale de un dato del informe: «{avance_fisico}» */
+  chartTargetRef?: string;
   chartTargetMode?: import('./utils/chart').ChartTargetMode;
   chartTargetLabel?: string;
   chartPalette?: import('./utils/chart').ChartPalette;

@@ -55,6 +55,13 @@ const pct = (n: unknown) => {
   return Number.isFinite(v) ? v.toLocaleString('es-PY', { maximumFractionDigits: 1 }) : '';
 };
 
+/** Plazo y avances calculados por el módulo de contrato (los publica App, ver utils/indicators) */
+export interface ReportProgress { plazo?: number; avance_fisico?: number; avance_financiero?: number }
+let progress: ReportProgress = {};
+export const setReportProgress = (p: ReportProgress) => { progress = p; };
+export const progressOf = (key: keyof ReportProgress, d: ProjectData): number =>
+  progress[key] ?? (key === 'plazo' ? d.timeProgress : key === 'avance_fisico' ? d.physicalProgress : d.financialProgress);
+
 /** Todos los datos que se pueden escribir con {clave}, con su valor actual */
 export function varList(d: ProjectData | null | undefined, page?: number, pages?: number): VarInfo[] {
   if (!d) return [];
@@ -71,9 +78,9 @@ export function varList(d: ProjectData | null | undefined, page?: number, pages?
     { key: 'medicion', label: 'Medición acumulada', value: d.measurement || '' },
     { key: 'inicio', label: 'Fecha de inicio', value: d.startDate ? fmtDate(d.startDate) : '' },
     { key: 'fin', label: 'Fecha fin prevista', value: d.endDate ? fmtDate(d.endDate) : '' },
-    { key: 'plazo', label: 'Plazo transcurrido (%)', value: pct(d.timeProgress) },
-    { key: 'avance_fisico', label: 'Avance físico (%)', value: pct(d.physicalProgress) },
-    { key: 'avance_financiero', label: 'Avance financiero (%)', value: pct(d.financialProgress) },
+    { key: 'plazo', label: 'Plazo transcurrido (%)', value: pct(progressOf('plazo', d)) },
+    { key: 'avance_fisico', label: 'Avance físico (%)', value: pct(progressOf('avance_fisico', d)) },
+    { key: 'avance_financiero', label: 'Avance financiero (%)', value: pct(progressOf('avance_financiero', d)) },
   ];
   if (page != null) out.push({ key: 'pagina', label: 'N.º de hoja', value: String(page) });
   if (pages != null) out.push({ key: 'paginas', label: 'Total de hojas', value: String(pages) });

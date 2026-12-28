@@ -84,7 +84,7 @@ export const ChartDataModal: React.FC<Props> = ({ series, rows, initialTab = 'da
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) loadFile(f); e.target.value = ''; }} />
             </label>
             {msg && <div className="scdm-warn"><AlertTriangle /> {msg}</div>}
-            <textarea className="csvi-paste scdm-text" spellCheck={false} value={text}
+            <textarea className="csvi-paste scdm-text" data-no-mention spellCheck={false} value={text}
               placeholder={'Pegá aquí las celdas copiadas, por ejemplo:\n\nMes\tProgramado\tReal\nEnero\t12,5\t11\nFebrero\t18\t16,4\n…'}
               onChange={(e) => { setText(e.target.value); setFileName(null); }} />
             <div className="scdm-row">
