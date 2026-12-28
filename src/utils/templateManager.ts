@@ -17,6 +17,7 @@ import {
   DEFAULT_BLOCKS,
 } from './defaultData';
 import { getCatalogTemplates } from './templateCatalog';
+import { TOUR_ID, getTourTemplate } from './tourTemplate';
 
 export interface ReportTemplateData {
   projectData: ProjectData;
@@ -50,6 +51,7 @@ const STORAGE_KEY = 'a4_report_user_templates_v1';
  */
 export function getBuiltInTemplates(): ReportTemplate[] {
   return [
+    getTourTemplate(),
     ...getCatalogTemplates(),
     {
       id: 'builtin-standard',
@@ -250,6 +252,7 @@ export function getLastTemplateId(): string | null {
 }
 
 export function setLastTemplateId(id: string) {
+  if (id === TOUR_ID) return; // la guía es para mirar: no reemplaza a la plantilla de trabajo
   try { localStorage.setItem(LAST_KEY, id); } catch { /* sin almacenamiento */ }
 }
 
