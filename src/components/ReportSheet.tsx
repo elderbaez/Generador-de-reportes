@@ -10,7 +10,7 @@ import {
   BlockId,
   BlockType,
 } from '../types';
-import { GanttBlock, MapBlock, ContractMetricsBlock, SituationBlock, SCurveBlock, WeatherBlock } from './blocks/lazyBlocks';
+import { ChartBlock, GanttBlock, MapBlock, ContractMetricsBlock, SituationBlock, SCurveBlock, WeatherBlock } from './blocks/lazyBlocks';
 import { HeaderBlock, InlineText } from './blocks/HeaderBlock';
 import { CoverBlock } from './blocks/CoverBlock';
 import { TocBlock } from './blocks/TocBlock';
@@ -416,6 +416,18 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
             data={projectData}
             isEditing={inlineEditingBlockId === block.id}
             onUpdateConfig={(patch) => onUpdateBlockConfig?.(block.id, patch)}
+          />
+        );
+      case 'chart':
+        return (
+          <ChartBlock
+            block={block}
+            rubrics={sheetRubrics}
+            numberIndex={numIdx}
+            label={(block.chartPrefix || '').trim() ? photoLabels[block.id] : undefined}
+            isEditing={inlineEditingBlockId === block.id}
+            onUpdateConfig={(patch) => onUpdateBlockConfig?.(block.id, patch)}
+            onStartEditing={() => onSetInlineEditingBlockId(block.id)}
           />
         );
       case 'gantt':

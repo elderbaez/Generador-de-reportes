@@ -41,6 +41,7 @@ export function buildRefIndex(blocks: BlockConfig[], generalNotes = ''): RefInde
     const items = b.type === 'photos' ? b.photos || [] : b.type === 'document' ? b.docItems || []
       : b.type === 'diagram' ? [{ id: b.id, caption: b.diagramCaption }]
       : b.type === 'html' ? [{ id: b.id, caption: b.htmlCaption }]
+      : b.type === 'chart' ? [{ id: b.id, caption: b.chartCaption }]
       : b.type === 'gantt' ? [{ id: b.id, caption: b.ganttCaption }]
       : b.type === 'map' ? [{ id: b.id, caption: b.mapCaption }] : [];
     for (const it of items as { id: string; caption?: string }[]) {
@@ -123,6 +124,7 @@ export function buildRefCatalog(blocks: BlockConfig[], idx: RefIndex, generalNot
     else if (b.type === 'document') (b.docItems || []).forEach((d, i) => push(d.id, 'documento', d.caption, `Documento ${i + 1}`));
     else if (b.type === 'diagram') push(b.id, 'diagrama', b.diagramCaption || b.title, 'el diagrama');
     else if (b.type === 'html') push(b.id, 'grafico', b.htmlCaption || b.title, 'el gráfico');
+    else if (b.type === 'chart') push(b.id, 'grafico', b.chartCaption || b.title, 'el gráfico');
     else if (b.type === 'gantt') push(b.id, 'grafico', b.ganttCaption || b.title, 'el cronograma');
     else if (b.type === 'map') push(b.id, 'grafico', b.mapCaption || b.title, 'el mapa');
     else if (b.type === 'text' || b.type === 'observations') {

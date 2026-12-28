@@ -6,6 +6,7 @@ import { lazy } from 'react';
  * bloque que todavía no terminó de cargar.
  */
 const loaders = {
+  chart: () => import('./ChartBlock'),
   gantt: () => import('./GanttBlock'),
   map: () => import('./MapBlock'),
   scurve: () => import('./SCurveBlock'),
@@ -14,6 +15,7 @@ const loaders = {
   situation: () => import('./SituationBlock'),
 };
 
+export const ChartBlock = lazy(() => loaders.chart().then((m) => ({ default: m.ChartBlock })));
 export const GanttBlock = lazy(() => loaders.gantt().then((m) => ({ default: m.GanttBlock })));
 export const MapBlock = lazy(() => loaders.map().then((m) => ({ default: m.MapBlock })));
 export const SCurveBlock = lazy(() => loaders.scurve().then((m) => ({ default: m.SCurveBlock })));

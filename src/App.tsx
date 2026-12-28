@@ -44,6 +44,7 @@ const PdfExportModal = lazy(() => import('./components/PdfExportModal').then((m)
 import { MentionLayer } from './components/MentionLayer';
 import { DEFAULT_DIAGRAM } from './components/blocks/DiagramBlock';
 import { exampleTasks } from './utils/gantt';
+import { exampleChart } from './utils/chart';
 import { setReportData } from './utils/fields';
 import { rowKey, rowMap, groupRows } from './utils/rows';
 import { splitItemNames } from './utils/rubrics';
@@ -283,6 +284,7 @@ export default function App() {
       html: 'Gráfico personalizado',
       diagram: 'Diagrama',
       gantt: 'Cronograma de obra',
+      chart: 'Gráfico',
       map: 'Croquis de localización',
       footer: 'Pie de Página',
     };
@@ -318,6 +320,8 @@ export default function App() {
       newBlock.obsStyle = 'note';
     } else if (type === 'weather') {
       newBlock.weatherMode = 'day';
+    } else if (type === 'chart') {
+      Object.assign(newBlock, exampleChart(), { chartKind: 'hbar', chartPrefix: 'Figura' });
     } else if (type === 'gantt') {
       newBlock.ganttTasks = exampleTasks();
       newBlock.ganttColumns = 'dates';

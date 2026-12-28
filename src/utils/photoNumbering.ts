@@ -58,6 +58,8 @@ export function computePhotoLabels(blocks: BlockConfig[]): Record<string, string
     .filter((b) => b.enabled && b.type === 'html' && (b.htmlPrefix || '').trim());
   const ganttBlocks = blocks
     .filter((b) => b.enabled && b.type === 'gantt' && (b.ganttPrefix || '').trim());
+  const chartBlocks = blocks
+    .filter((b) => b.enabled && b.type === 'chart' && (b.chartPrefix || '').trim());
   const mapBlocks = blocks
     .filter((b) => b.enabled && b.type === 'map' && (b.mapPrefix || '').trim());
 
@@ -69,6 +71,7 @@ export function computePhotoLabels(blocks: BlockConfig[]): Record<string, string
     ...diagramBlocks.map((b) => ({ prefix: b.diagramPrefix!.trim(), ids: [b.id], pageIndex: b.pageIndex, order: b.order })),
     ...htmlBlocks.map((b) => ({ prefix: b.htmlPrefix!.trim(), ids: [b.id], pageIndex: b.pageIndex, order: b.order })),
     ...ganttBlocks.map((b) => ({ prefix: b.ganttPrefix!.trim(), ids: [b.id], pageIndex: b.pageIndex, order: b.order })),
+    ...chartBlocks.map((b) => ({ prefix: b.chartPrefix!.trim(), ids: [b.id], pageIndex: b.pageIndex, order: b.order })),
     ...mapBlocks.map((b) => ({ prefix: b.mapPrefix!.trim(), ids: [b.id], pageIndex: b.pageIndex, order: b.order })),
   ].sort((a, b) => (a.pageIndex !== b.pageIndex ? a.pageIndex - b.pageIndex : a.order - b.order));
 
