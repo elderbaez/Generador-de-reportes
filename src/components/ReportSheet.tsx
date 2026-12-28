@@ -207,6 +207,12 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
     .filter((b) => b.type !== 'photos' && b.enabled && b.pageIndex !== pageIndex && b.id !== inlineEditingBlockId)
     .map((b) => ({ block: b, idx: allTextParts?.[b.id]?.findIndex((p) => p.page === pageIndex) ?? -1 }))
     .filter((x) => x.idx > 0);
+  // El botón de insertar va donde termina el bloque: si sigue en otra hoja, al final de su último tramo
+  const endsHere = (b: BlockConfig) => {
+    if (b.type === 'photos') return pageIndex >= Math.max(b.pageIndex, ...Object.keys(blockPhotoPagesMap?.[b.id] ?? {}).map(Number));
+    const part = textPartOf(b);
+    return !part || part.index === part.count - 1;
+  };
   const textPartOf = (b: BlockConfig) => {
     const parts = allTextParts?.[b.id];
     if (!parts || b.id === inlineEditingBlockId) return undefined;
@@ -1152,8 +1158,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
           }`}
         >
           {/* Top In-Situ Block Divider (Above first block) */}
-          {/* (no va si la hoja empieza con la continuación de un texto: se insertaría en medio de él) */}
-          {onInsertBlock && pageBlocks.length > 0 && !isCoverPage && continuationTextOnThisPage.length === 0 && (
+          {/* (no va si la hoja empieza con la continuación de otro bloque: se insertaría en medio de él) */}
+          {onInsertBlock && pageBlocks.length > 0 && !isCoverPage && continuationTextOnThisPage.length === 0 && continuationPhotoBlocksOnThisPage.length === 0 && (
             <InSituBlockDivider
               pageIndex={pageIndex}
               insertOrder={pageBlocks[0]?.order ?? 0}
@@ -1165,6 +1171,14 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
           {continuationPhotoBlocksOnThisPage.map((pBlock) => (
             <React.Fragment key={`cont-${pBlock.id}`}>
               <Suspense fallback={<div style={{ minHeight: 40 }} />}>{renderBlockContent(pBlock)}</Suspense>
+              {onInsertBlock && endsHere(pBlock) && (
+                <InSituBlockDivider
+                  pageIndex={pageIndex}
+                  insertOrder={pBlock.order + 1}
+                  afterBlockId={pBlock.id}
+                  onInsertBlock={onInsertBlock}
+                />
+              )}
             </React.Fragment>
           ))}
 
@@ -1257,8 +1271,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                     shell(group[0])
                   )}
 
-                  {/* In-situ Divider between and after blocks (un texto que sigue en otra hoja lo lleva al final de su último tramo) */}
-                  {onInsertBlock && last.type !== 'cover' && !(!inRow && textPartOf(last) && textPartOf(last)!.index < textPartOf(last)!.count - 1) && (
+                  {/* In-situ Divider between and after blocks (un bloque que sigue en otra hoja lo lleva al final de su último tramo) */}
+                  {onInsertBlock && last.type !== 'cover' && (inRow || endsHere(last)) && (
                     <InSituBlockDivider
                       pageIndex={pageIndex}
                       insertOrder={last.order + 1}
