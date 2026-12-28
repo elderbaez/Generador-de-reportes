@@ -1,4 +1,4 @@
-import { SCURVE_CSV_HEADER } from './scurve';
+import { PERIODS_CSV_HEADER, SCURVE_CSV_HEADER } from './scurve';
 
 /**
  * Guía para que cualquier persona le pase su planilla a una IA (ChatGPT, Claude, Gemini…)
@@ -35,6 +35,11 @@ REGLAS
 5. Ignora filas vacías, títulos, totales y los puntos "real" que todavía no tienen dato (fechas futuras).
 6. Si el libro tiene varias hojas o varias curvas, usa la del avance físico general; si no está claro cuál, pregúntame antes de seguir.
 7. Antes de responder verifica: las fechas son válidas, ningún acumulado baja de un punto al siguiente y el programado termina cerca de 100.
+
+SI LA PLANILLA NO TIENE FECHAS (solo "Mes 1", "Mes 2", "Enero"…)
+- No inventes fechas. Usa este otro formato, con una línea por período:
+- La primera línea es exactamente: ${PERIODS_CSV_HEADER}
+- programado_mes y real_mes: avance DE ESE período en % (no acumulado), con coma decimal. Si un período todavía no tiene real, déjalo vacío.
 
 SI NO PUEDES CONSEGUIRLO
 No inventes datos. Dime con precisión qué falta o qué es ambiguo (por ejemplo: "no sé cuál columna es la fecha del real") y hazme una pregunta concreta.
