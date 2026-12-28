@@ -1,5 +1,6 @@
 import { summaryRowCount } from './scurve';
 import { BlockConfig, PhotoItem, RubricItem, PendingItem, ObservationsData } from '../types';
+import { chartData, chartHeightMm } from './chart';
 import { ganttLayoutMm, ganttRowsFor } from './gantt';
 import { pageCapacityFor, blockInnerWidthMm } from './pageSetup';
 import { estimateDocContentMm } from './docLayout';
@@ -132,6 +133,9 @@ export function estimateBlockHeightMm(
 
     case 'html':
       return titleHeight + 50;
+
+    case 'chart':
+      return titleHeight + chartHeightMm(block, rubrics) + 14 + (block.chartShowTable ? 8 + chartData(block, rubrics).rows.length * 5.5 : 0);
 
     case 'diagram':
       return titleHeight + Math.min(block.diagramMaxHeightMm ?? 120, 80) + 10;

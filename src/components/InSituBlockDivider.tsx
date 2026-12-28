@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import './ui-kit.css';
-import { Plus, Image, FileText, ClipboardList, PenTool, MessageSquareText, CheckSquare, BarChart3, TrendingUp, X, CloudSun, FileImage, BookOpen, ListTree, Code2, Workflow, CalendarRange, MapPinned, Columns2 } from 'lucide-react';
+import { Plus, Image, FileText, ClipboardList, PenTool, MessageSquareText, CheckSquare, BarChart3, ChartPie, TrendingUp, X, CloudSun, FileImage, BookOpen, ListTree, Code2, Workflow, CalendarRange, MapPinned, Columns2 } from 'lucide-react';
 import { BlockType } from '../types';
 
 interface InSituBlockDividerProps {
@@ -29,6 +29,7 @@ const BLOCK_OPTIONS: BlockOption[] = [
   { type: 'weather', title: 'Condiciones Climáticas', icon: <CloudSun className="w-4 h-4" /> },
   { type: 'document', title: 'Documentos y Planos', icon: <FileImage className="w-4 h-4" /> },
   { type: 'map', title: 'Mapa / croquis de ubicación', icon: <MapPinned className="w-4 h-4" /> },
+  { type: 'chart', title: 'Gráfico (barras, líneas, torta…)', icon: <ChartPie className="w-4 h-4" /> },
   { type: 'gantt', title: 'Cronograma (Gantt)', icon: <CalendarRange className="w-4 h-4" /> },
   { type: 'diagram', title: 'Diagrama (Mermaid)', icon: <Workflow className="w-4 h-4" /> },
   { type: 'html', title: 'HTML / SVG (gráfico propio)', icon: <Code2 className="w-4 h-4" /> },

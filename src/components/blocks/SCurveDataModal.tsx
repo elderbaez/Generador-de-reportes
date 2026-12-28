@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, FileText, ClipboardPaste, Sparkles, Check, Upload, Download, Copy, AlertTriangle, Pencil } from 'lucide-react';
-import type { SCurvePoint } from '../../types';
-import { downloadText } from '../../utils/csv';
-import { fmtDate, parseSeriesText, seriesToCsv, toDays, type ParseOptions } from '../../utils/scurve';
+import type { SCurvePeriodItem, SCurvePoint } from '../../types';
+import { downloadText, normalizeText } from '../../utils/csv';
+import { fmtNum, newRowId } from '../table/NotionTable';
+import { fmtDate, parsePeriodsText, parseSeriesText, periodsToCsv, seriesToCsv, toDays, type ParseOptions } from '../../utils/scurve';
 import { SCURVE_AI_PROMPT, SCURVE_EXAMPLE_CSV } from '../../utils/scurveGuide';
 import '../table/csv-import.css';
 import './scurve-data-modal.css';
@@ -11,7 +12,13 @@ import './scurve-data-modal.css';
 interface Props {
   planned: SCurvePoint[];
   actual: SCurvePoint[];
+  /** Datos por período (Mes 1, Mes 2…) que tiene ahora el bloque */
+  periods: SCurvePeriodItem[];
+  /** Cómo está cargado ahora: define qué se ofrece editar como texto */
+  mode: 'periods' | 'series';
   onApply: (planned: SCurvePoint[], actual: SCurvePoint[]) => void;
+  /** La tabla no traía fechas: se carga por períodos */
+  onApplyPeriods: (rows: SCurvePeriodItem[]) => void;
   onClose: () => void;
   initialTab?: 'datos' | 'guia';
 }
@@ -40,7 +47,7 @@ const Preview: React.FC<{ planned: SCurvePoint[]; actual: SCurvePoint[] }> = ({ 
   );
 };
 
-export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onClose, initialTab = 'datos' }) => {
+export const SCurveDataModal: React.FC<Props> = ({ planned, actual, periods, mode, onApplyPeriods, onApply, onClose, initialTab = 'datos' }) => {
   const [tab, setTab] = useState<'datos' | 'guia'>(initialTab);
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -50,18 +57,29 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
   const [copied, setCopied] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [fileMsg, setFileMsg] = useState<string | null>(null);
-  const hasCurrent = planned.length > 0 || actual.length > 0;
+  const hasSeries = planned.length > 0 || actual.length > 0;
+  const hasCurrent = mode === 'series' ? hasSeries : periods.length > 0;
 
-  const parsed = useMemo(() => (text.trim() ? parseSeriesText(text, { accumulate, scale }) : null), [text, accumulate, scale]);
+  // Primero se buscan fechas; si no hay, se lee como tabla por períodos
+  const { parsed, per } = useMemo(() => {
+    if (!text.trim()) return { parsed: null, per: null };
+    const parsed = parseSeriesText(text, { accumulate, scale });
+    return { parsed, per: parsed.layout === 'none' ? parsePeriodsText(text, { accumulate, scale }) : null };
+  }, [text, accumulate, scale]);
+  const nPlan = per ? per.rows.filter((r) => r.planned != null).length : parsed?.planned.length ?? 0;
+  const nReal = per ? per.rows.filter((r) => r.actual != null).length : parsed?.actual.length ?? 0;
+  // «Solo el Real / Programado» combina con lo que ya hay cargado de la misma forma
+  const canMerge = per ? mode === 'periods' && periods.length > 0 : hasSeries;
 
   // Con la tabla pegada, se sugiere lo que corresponde: si solo trae el Real, se actualiza solo el Real
   useEffect(() => {
     if (!parsed) return;
-    if (parsed.planned.length === 0 && parsed.actual.length > 0) setApply('actual');
-    else if (parsed.actual.length === 0 && parsed.planned.length > 0) setApply(hasCurrent && actual.length > 0 ? 'planned' : 'all');
-    else if (apply !== 'all' && parsed.planned.length > 0 && parsed.actual.length > 0 && !hasCurrent) setApply('all');
+    const hasReal = per ? periods.some((p) => p.actualPercent != null) : actual.length > 0;
+    if (!canMerge) setApply('all');
+    else if (nPlan === 0 && nReal > 0) setApply('actual');
+    else if (nReal === 0 && nPlan > 0) setApply(hasReal ? 'planned' : 'all');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parsed?.planned.length, parsed?.actual.length]);
+  }, [nPlan, nReal, canMerge]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -83,11 +101,32 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
     reader.readAsText(file);
   };
 
-  const canApply = !!parsed && ((apply === 'all' && (parsed.planned.length > 0 || parsed.actual.length > 0))
-    || (apply === 'actual' && parsed.actual.length > 0) || (apply === 'planned' && parsed.planned.length > 0));
+  const canApply = (apply !== 'planned' && nReal > 0) || (apply !== 'actual' && nPlan > 0);
 
   const doApply = () => {
     if (!parsed || !canApply) return;
+    if (per) {
+      const rows = per.rows.map((r) => ({ ...r, key: normalizeText(r.period) }));
+      if (apply === 'all') {
+        onApplyPeriods(rows.map((r) => ({ id: newRowId('sc'), period: r.period, plannedPercent: r.planned ?? 0, plannedCumulative: 0, actualPercent: r.actual ?? undefined })));
+      } else {
+        // Se combina por nombre de período; si ninguno coincide, por orden
+        const byName = periods.some((p) => rows.some((r) => r.key === normalizeText(p.period)));
+        const used = new Set<number>();
+        const merged = periods.map((p, i) => {
+          const j = byName ? rows.findIndex((r) => r.key === normalizeText(p.period)) : i;
+          const r = rows[j];
+          if (!r) return p; // lo que la tabla no menciona queda como estaba
+          used.add(j);
+          return apply === 'actual' ? { ...p, actualPercent: r.actual ?? undefined } : { ...p, plannedPercent: r.planned ?? 0 };
+        });
+        const extra = rows.filter((r, j) => !used.has(j) && (apply === 'actual' ? r.actual : r.planned) != null)
+          .map((r) => ({ id: newRowId('sc'), period: r.period, plannedPercent: apply === 'planned' ? r.planned ?? 0 : 0, plannedCumulative: 0, actualPercent: apply === 'actual' ? r.actual ?? undefined : undefined }));
+        onApplyPeriods([...merged, ...extra]);
+      }
+      onClose();
+      return;
+    }
     if (apply === 'all') onApply(parsed.planned, parsed.actual);
     else if (apply === 'actual') onApply(planned, parsed.actual);
     else onApply(parsed.planned, actual);
@@ -106,7 +145,7 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
       <div className="csvi-modal scdm" role="dialog" aria-label="Datos de la Curva S">
         <div className="csvi-head">
           <div>
-            <div className="csvi-eyebrow">Curva S por fechas</div>
+            <div className="csvi-eyebrow">Curva S</div>
             <h2>Datos del Programado y del Real</h2>
           </div>
           <button type="button" className="csvi-close" onClick={onClose} title="Cerrar (Esc)"><X /></button>
@@ -120,9 +159,9 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
         {tab === 'datos' ? (
           <div className="csvi-body">
             <div className="csvi-hint">
-              Cada serie tiene <b>sus propias fechas</b>: no hace falta que el Programado y el Real coincidan. Acepta columnas copiadas de Excel
-              (<b>fecha + avance</b>, con una o dos columnas de fechas), CSV, y el formato recomendado <b>serie ; fecha ; avance_acumulado</b>.
-              Entiende <b>dd/mm/aaaa</b>, <b>aaaa-mm-dd</b> y fechas de Excel, porcentajes 0–100 o fracciones 0–1, y acumulado o por período.
+              Pegá tu tabla como esté: se reconoce sola. <b>Con fechas</b>, el Programado y el Real pueden tener fechas distintas
+              (dd/mm/aaaa, aaaa-mm-dd o fechas de Excel). <b>Sin fechas</b>, alcanza con período + programado + real (Mes 1, Mes 2…).
+              Acepta porcentajes 0–100 o fracciones 0–1, y avance acumulado o por período.
             </div>
 
             <label
@@ -150,7 +189,7 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
             />
             <div className="scdm-row">
               {hasCurrent && (
-                <button type="button" className="csvi-link" onClick={() => { setText(seriesToCsv(planned, actual)); setFileName(null); }}>
+                <button type="button" className="csvi-link" onClick={() => { setText(mode === 'series' ? seriesToCsv(planned, actual) : periodsToCsv(periods)); setFileName(null); }}>
                   <Pencil /> Cargar los datos actuales para editarlos como texto
                 </button>
               )}
@@ -168,16 +207,33 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
               <label>
                 <span>Escala</span>
                 <select value={scale} onChange={(e) => setScale(e.target.value as typeof scale)}>
-                  <option value="auto">Auto · {parsed ? (parsed.scaleUsed === 'fraction' ? 'fracción 0–1' : 'porcentaje 0–100') : '0–1 o 0–100'}</option>
+                  <option value="auto">Auto · {parsed ? ((per ?? parsed).scaleUsed === 'fraction' ? 'fracción 0–1' : 'porcentaje 0–100') : '0–1 o 0–100'}</option>
                   <option value="percent">Porcentaje 0–100</option>
                   <option value="fraction">Fracción 0–1 (0,52 = 52 %)</option>
                 </select>
               </label>
             </div>
 
-            {parsed && (
+            {per && (
               <div className="scdm-result">
-                {layoutLabel && <div className="scdm-layout">Formato reconocido: <b>{layoutLabel}</b></div>}
+                <div className="scdm-layout">Formato reconocido: <b>Tabla por períodos, sin fechas</b>{mode === 'series' && ' · el gráfico pasará a «Por períodos»'}</div>
+                <div className="scdm-cards">
+                  {([['plan', 'Programado', nPlan, 'planned'], ['real', 'Real', nReal, 'actual']] as const).map(([cls, label, count, key]) => (
+                    <div key={cls} className={`scdm-card ${cls}`}>
+                      <span>{label}</span>
+                      <b>{count} períodos</b>
+                      <small>{count ? `${per.rows[0].period} → ${per.rows.filter((r) => r[key] != null).at(-1)?.period} · suma ${fmtNum(per.rows.reduce((a, r) => a + (r[key] ?? 0), 0))} %` : '—'}</small>
+                    </div>
+                  ))}
+                </div>
+                {per.warnings.length > 0 && (
+                  <ul className="scdm-warns">{per.warnings.map((w, i) => <li key={i}><AlertTriangle /> {w}</li>)}</ul>
+                )}
+              </div>
+            )}
+            {parsed && !per && (
+              <div className="scdm-result">
+                {layoutLabel && <div className="scdm-layout">Formato reconocido: <b>{layoutLabel}</b>{mode === 'periods' && ' · el gráfico pasará a «Por fechas»'}</div>}
                 <div className="scdm-cards">
                   <div className="scdm-card plan">
                     <span>Programado</span>
@@ -227,14 +283,14 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
 
         <div className="csvi-foot">
           <span className="csvi-summary">
-            {tab === 'datos' && parsed ? <>{parsed.planned.length + parsed.actual.length} puntos leídos</> : 'Los datos actuales no cambian hasta que los uses.'}
+            {tab === 'datos' && parsed ? <>{per ? `${per.rows.length} períodos leídos` : `${nPlan + nReal} puntos leídos`}</> : 'Los datos actuales no cambian hasta que los uses.'}
           </span>
           <div className="csvi-foot-right">
-            {tab === 'datos' && parsed && (parsed.planned.length > 0 || parsed.actual.length > 0) && (
+            {tab === 'datos' && canMerge && (nPlan > 0 || nReal > 0) && (
               <div className="csvi-seg">
                 <button type="button" className={apply === 'all' ? 'on' : ''} onClick={() => setApply('all')}>Reemplazar todo</button>
-                <button type="button" className={apply === 'actual' ? 'on' : ''} disabled={parsed.actual.length === 0} onClick={() => setApply('actual')} title="Mantiene el Programado actual">Solo el Real</button>
-                <button type="button" className={apply === 'planned' ? 'on' : ''} disabled={parsed.planned.length === 0} onClick={() => setApply('planned')} title="Mantiene el Real actual">Solo el Programado</button>
+                <button type="button" className={apply === 'actual' ? 'on' : ''} disabled={nReal === 0} onClick={() => setApply('actual')} title="Mantiene el Programado actual">Solo el Real</button>
+                <button type="button" className={apply === 'planned' ? 'on' : ''} disabled={nPlan === 0} onClick={() => setApply('planned')} title="Mantiene el Real actual">Solo el Programado</button>
               </div>
             )}
             <button type="button" className="csvi-primary" disabled={!canApply} onClick={doApply}><Check /> Usar estos datos</button>

@@ -300,7 +300,7 @@ export function parseSeriesRows(rows: string[][], _hint: string | undefined, opt
 
   const dateCols = cols.filter(isDate);
   if (dateCols.length === 0) {
-    return empty('No encontré fechas. Cada punto necesita una fecha (por ejemplo 15/03/2026 o 2026-03-15). Si tus datos son por mes sin fecha ("Mes 1", "Mes 2"…), usa el modo "Por períodos".');
+    return empty('No encontré fechas. Cada punto necesita una fecha (por ejemplo 15/03/2026 o 2026-03-15). Si tus datos son por mes sin fecha, hace falta una columna de período (Mes 1, Mes 2…) y otra de avance.');
   }
 
   // Columnas de valores: se descartan las que cuentan 1, 2, 3… (número de fila)
@@ -309,7 +309,7 @@ export function parseSeriesRows(rows: string[][], _hint: string | undefined, opt
     return v.length >= 3 && v.every((x, k) => k === 0 || x - v[k - 1] === 1) && Number.isInteger(v[0]) && v[0] <= 1 && !/%|avance|real|prog|plan/i.test(head(c.i));
   };
   const valueCols = cols.filter((c) => isNum(c) && !isCounter(c));
-  if (valueCols.length === 0) return empty('Encontré fechas pero ningún valor de avance (números). Revisa las columnas.');
+  if (valueCols.length === 0) return empty('Encontré fechas pero ningún valor de avance (números). Revisá las columnas.');
 
   const hasPct = data.some((r) => r.some((c) => /%/.test(c)));
 
@@ -367,7 +367,7 @@ export function parseSeriesRows(rows: string[][], _hint: string | undefined, opt
     if (actual) rawActual = collect(actual.dc.i, actual.vc.i);
   }
 
-  if (rawPlanned.length === 0 && rawActual.length === 0) return empty('No pude armar ningún punto (fecha + valor). Revisa el formato.');
+  if (rawPlanned.length === 0 && rawActual.length === 0) return empty('No pude armar ningún punto (fecha + valor). Revisá el formato.');
 
   // Escala: fracciones (0–1) o porcentaje (0–100)
   const maxAll = Math.max(0, ...rawPlanned.map((p) => p.v), ...rawActual.map((p) => p.v));
@@ -394,7 +394,7 @@ export function parseSeriesRows(rows: string[][], _hint: string | undefined, opt
       pts = pts.map((p) => { acc = Math.min(100, acc + p.value); return { ...p, value: acc }; });
       warnings.push(`${label}: los valores se sumaron período a período para obtener el acumulado.`);
     } else if (!nondecreasing) {
-      warnings.push(`${label}: el acumulado baja en algún punto (revisa si son valores por período).`);
+      warnings.push(`${label}: el acumulado baja en algún punto (revisá si son valores por período).`);
     }
     if (pts.some((p) => p.value > 100.5)) warnings.push(`${label}: hay valores sobre 100 %.`);
     return {
@@ -407,6 +407,91 @@ export function parseSeriesRows(rows: string[][], _hint: string | undefined, opt
   if (pl.pts.length === 0) warnings.push('No se encontró la serie Programado.');
   if (ac.pts.length === 0) warnings.push('No se encontró la serie Real (se puede cargar después).');
   return { planned: pl.pts, actual: ac.pts, warnings, layout, scaleUsed, accumulateUsed: { planned: pl.used, actual: ac.used } };
+}
+
+/* ---------- Tablas por período, sin fechas (Mes 1, Mes 2…) ---------- */
+
+export interface ParsedPeriods {
+  /** Avance DEL período en % (no acumulado) */
+  rows: { period: string; planned: number | null; actual: number | null }[];
+  warnings: string[];
+  scaleUsed: 'fraction' | 'percent';
+}
+
+/** Lee período + programado + real cuando la tabla no trae fechas. null si no parece una tabla así. */
+export function parsePeriodsText(text: string, opts: ParseOptions = {}): ParsedPeriods | null {
+  if (!text.trim()) return null;
+  const delim = detectDelimiter(text);
+  const all = splitCsv(text, delim).map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
+  if (!all.length) return null;
+  const ncols = Math.max(...all.map((r) => r.length));
+  const isNumLike = (c: string) => /^-?[\d.,\s]+%?$/.test(c);
+  // Encabezado: ninguna celda es un número (una fila de datos siempre trae alguno)
+  const header = all[0].some(Boolean) && !all[0].some((c) => c && isNumLike(c)) ? all[0] : null;
+  const data = header ? all.slice(1) : all;
+  if (!data.length) return null;
+  const head = (i: number) => normalizeText(header?.[i] ?? '');
+  const decimal = detectDecimal(data, delim as never);
+  const col = (i: number) => data.map((r) => numOf(r[i] ?? '', decimal));
+  const cols = Array.from({ length: ncols }, (_, i) => i);
+  const numeric = cols.filter((i) => {
+    const filled = data.filter((r) => r[i]).length;
+    return filled > 0 && col(i).filter((v) => v != null).length / filled >= 0.6;
+  });
+  const textCol = cols.find((i) => !numeric.includes(i) && data.some((r) => r[i]));
+  const isCounter = (i: number) => {
+    const v = col(i).filter((x): x is number => x != null);
+    return v.length >= 2 && v[0] <= 1 && v.every((x, k) => k === 0 || x - v[k - 1] === 1);
+  };
+  const counter = numeric.find((i) => isCounter(i) && !roleOf(head(i)));
+  const periodCol = textCol ?? counter;
+  if (periodCol === undefined) return null;
+  const values = numeric.filter((i) => i !== counter);
+  if (!values.length) return null;
+
+  // Si hay columna del mes y acumulada para la misma serie, se usa la del mes
+  const pick = (role: 'planned' | 'actual') => {
+    const c = values.filter((i) => roleOf(head(i)) === role);
+    return c.find((i) => !head(i).includes('acum')) ?? c.at(0);
+  };
+  let pc: number | undefined = pick('planned');
+  let ac: number | undefined = pick('actual');
+  const rest = values.filter((i) => roleOf(head(i)) === null && !/desv|difer/.test(head(i)));
+  if (pc === undefined) pc = rest.shift();
+  if (ac === undefined) ac = rest.shift();
+
+  const warnings: string[] = [];
+  const raw = [pc, ac].map((i) => (i === undefined ? data.map(() => null) : col(i)));
+  const max = Math.max(0, ...raw.flat().map((v) => v ?? 0));
+  const sums = raw.map((c) => c.reduce<number>((a, v) => a + (v ?? 0), 0));
+  const hasPct = data.some((r) => r.some((c) => /%/.test(c)));
+  const scaleUsed: 'fraction' | 'percent' = opts.scale === 'fraction' || opts.scale === 'percent' ? opts.scale
+    : !hasPct && max > 0 && max <= 1.0001 && (max > 0.9 || sums[0] <= 1.05) ? 'fraction' : 'percent';
+  const k = scaleUsed === 'fraction' ? 100 : 1;
+
+  let planCum: boolean | null = null;
+  const perPeriod = raw.map((c, s) => {
+    const i = s ? ac : pc;
+    if (i === undefined) return c;
+    const v = c.map((x) => (x == null ? null : x * k));
+    const known = v.filter((x): x is number => x != null);
+    const grows = known.every((x, j) => j === 0 || x >= known[j - 1] - 0.01);
+    // Creciente y con suma mayor a 100 % solo puede ser un acumulado; el real sigue lo que se vio en el programado
+    const cum = opts.accumulate === 'cumulative' || (opts.accumulate !== 'period'
+      && (head(i).includes('acum') || (!/mes|period|semana/.test(head(i)) && grows && (sums[s] * k > 100.5 || (s === 1 && planCum === true)))));
+    if (s === 0) planCum = cum;
+    if (!cum) return v;
+    warnings.push(`${s ? 'Real' : 'Programado'}: los valores se leyeron como acumulados y se calculó el avance de cada período.`);
+    let prev = 0;
+    return v.map((x) => { if (x == null) return null; const d = x - prev; prev = x; return Math.round(d * 10000) / 10000; });
+  });
+  if (pc === undefined) warnings.push('No se encontró la serie Programado.');
+  if (ac === undefined || perPeriod[1].every((v) => v == null)) warnings.push('No se encontró la serie Real (se puede cargar después).');
+  const rows = data
+    .map((r, j) => ({ period: r[periodCol] ?? '', planned: perPeriod[0][j], actual: perPeriod[1][j] }))
+    .filter((r) => r.period && !/^(total|suma)/i.test(r.period) && (r.planned != null || r.actual != null))
+    .map((r) => (/^\d+$/.test(r.period) ? { ...r, period: `Mes ${r.period}` } : r));
+  return rows.length ? { rows, warnings, scaleUsed } : null;
 }
 
 /* ---------- Salida: el formato recomendado (el que le pedimos a la IA) ---------- */
@@ -422,4 +507,11 @@ export function seriesToCsv(planned: SCurvePoint[], actual: SCurvePoint[]): stri
 /** Cantidad de filas que tendrá la tabla resumen (para estimar la altura del bloque). */
 export function summaryRowCount(planned: SCurvePoint[] | undefined, actual: SCurvePoint[] | undefined, step: TableStep | undefined): number {
   return summaryRows(planned ?? [], actual ?? [], step ?? 'quarter').length;
+}
+
+export const PERIODS_CSV_HEADER = 'periodo;programado_mes;real_mes';
+
+export function periodsToCsv(rows: { period: string; plannedPercent: number; actualPercent?: number }[]): string {
+  const n = (v?: number) => (v == null ? '' : String(Math.round(v * 100) / 100).replace('.', ','));
+  return [PERIODS_CSV_HEADER, ...rows.map((r) => `${r.period};${n(r.plannedPercent)};${n(r.actualPercent)}`)].join('\n');
 }

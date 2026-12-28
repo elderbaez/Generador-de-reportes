@@ -1,0 +1,73 @@
+/* Módulo Gráfico (ChartBlock / ChartPlot) */
+.rp-chart { margin: 0; break-inside: avoid; }
+.rp-chart-plot { width: 100%; overflow: hidden; }
+.rp-chart-svg { display: block; max-width: 100%; }
+.rp-chart-plot text { font-family: inherit; font-size: 10px; }
+.rp-chart-mark, .rp-chart-key { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rp-chart-mark { fill: var(--c); }
+.rp-chart-mark:hover { opacity: .85; }
+.rp-chart-hatch-bg { fill: var(--rp-obs-critical, #dc2626); }
+.rp-chart-hatch { fill: var(--paper, #fff); opacity: .55; }
+.rp-chart-lbl { fill: var(--rp-text, #172033); font-weight: 500; }
+.rp-chart-val { fill: var(--rp-text, #172033); font-weight: 700; font-variant-numeric: tabular-nums; stroke: var(--paper, #fff); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+.rp-chart-total { fill: var(--rp-text, #172033); font-weight: 800; }
+.rp-chart-tick { fill: color-mix(in srgb, var(--rp-text, #172033) 62%, transparent); font-variant-numeric: tabular-nums; }
+.rp-chart-plot .rp-chart-tick, .rp-chart-plot .rp-chart-tlabel { font-size: 9px; }
+.rp-chart-tlabel { fill: color-mix(in srgb, var(--rp-text, #172033) 80%, transparent); font-weight: 700; }
+/* Texto sobre un relleno: blanco o casi negro según lo claro que sea el color */
+.rp-chart-in { fill: #fff; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+@supports (color: oklch(from red l c h)) { .rp-chart-in { fill: oklch(from var(--c) clamp(.2, (.66 - l) * 1000, 1) 0 0); } }
+.rp-chart-grid { stroke: var(--rp-line, #e2e8f0); stroke-width: 1; }
+.rp-chart-axis { stroke: color-mix(in srgb, var(--rp-text, #172033) 40%, transparent); stroke-width: 1; }
+.rp-chart-target { stroke: color-mix(in srgb, var(--rp-text, #172033) 75%, transparent); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.rp-chart-track { fill: var(--rp-track-bg, #eef2f7); }
+.rp-chart-line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rp-chart-area { fill: var(--c); opacity: .14; }
+.rp-chart-dot { fill: var(--c); stroke: var(--paper, #fff); stroke-width: 2; paint-order: stroke; }
+.rp-chart-dot.is-miss { fill: var(--paper, #fff); stroke: var(--rp-obs-critical, #dc2626); }
+
+.rp-chart-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 14px; padding: 2px 0 5px; font-size: 7.5pt; font-weight: 600; color: var(--rp-text, #172033); }
+.rp-chart-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.rp-chart-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex-shrink: 0; }
+.rp-chart-key.is-line { height: 3px; width: 14px; }
+.rp-chart-key.is-miss { background: repeating-linear-gradient(-45deg, var(--rp-obs-critical, #dc2626) 0 3px, color-mix(in srgb, var(--rp-obs-critical, #dc2626) 45%, var(--paper, #fff)) 3px 4.5px); }
+.rp-chart-unit { font-weight: 500; font-size: 7pt; color: color-mix(in srgb, var(--rp-text, #172033) 62%, transparent); }
+.rp-chart-unit.is-foot { text-align: right; padding-top: 2px; }
+
+.rp-chart-pie { display: flex; align-items: center; justify-content: center; gap: 24px; }
+.rp-chart-pie.is-narrow { flex-direction: column; gap: 6px; }
+.rp-chart-pie > svg { flex-shrink: 0; overflow: visible; }
+.rp-chart-list { list-style: none; margin: 0; padding: 0; min-width: 0; font-size: 8pt; color: var(--rp-text, #172033); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 8px; }
+.rp-chart-pie.is-narrow .rp-chart-list { width: 100%; font-size: 7.5pt; }
+.rp-chart-list li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--rp-line, #e2e8f0); }
+.rp-chart-list li:last-child { border-bottom: 0; }
+.rp-chart-list b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 10px; }
+.rp-chart-list em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .7; }
+
+.rp-chart-table { margin-top: 2.5mm; }
+.rp-chart-table td.num, .rp-chart-editor td.num { text-align: center; }
+.rp-chart-caption { margin-top: 1.5mm; padding: 1mm 2mm; font-size: 7.5pt; text-align: center; color: color-mix(in srgb, var(--rp-text, #172033) 80%, transparent); border-top: 1px solid var(--rp-line, #e2e8f0); }
+.rp-chart-label { color: var(--rp-primary, #0b455b); }
+.rp-chart-capcell { display: inline; }
+.rp-chart-caption .rp-chart-capcell[contenteditable="true"] { display: inline-block; min-width: 50mm; text-align: left; }
+.rp-chart-empty { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10mm; border: 1.5px dashed #cbd5e1; border-radius: 8px; color: #94a3b8; font-size: 9pt; font-weight: 600; cursor: pointer; }
+.rp-chart-empty svg { width: 16px; height: 16px; }
+
+/* ---- Edición (solo pantalla) ---- */
+.rp-chart-editor { margin-bottom: 3mm; }
+.rp-chart-edscroll { max-height: 300px; overflow: auto; margin-left: -48px; padding-left: 48px; }
+.rp-chart-editor .nt-tbl thead th { position: sticky; top: 0; z-index: 6; }
+.rp-chart-sth > div { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.rp-chart-sth .nt-cell { min-width: 24px; }
+.rp-chart-sth button[title^="Quitar"] { border: 0; background: transparent; padding: 1px; cursor: pointer; color: #94a3b8; display: inline-flex; border-radius: 4px; }
+.rp-chart-sth button[title^="Quitar"]:hover { color: #dc2626; background: #fee2e2; }
+.rp-chart-sth button[title^="Quitar"] svg { width: 11px; height: 11px; }
+.rp-chart-swatch { display: inline-block; width: 13px; height: 13px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(15,23,42,.15); flex-shrink: 0; }
+.rp-chart-addrow { margin-top: 4px; border: 0; background: transparent; color: #0b455b; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.rp-chart-addrow:hover { background: #f0f7f9; }
+.rp-chart-addrow svg { width: 13px; height: 13px; }
+.rp-chart-note { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: #475569; background: #f0f7f9; border: 1px solid #d6e4ea; border-radius: 8px; padding: 6px 10px; margin: 0 0 2mm; }
+.rp-chart-note svg { width: 13px; height: 13px; color: #0b455b; flex-shrink: 0; }
+.rp-chart-kind { display: inline-flex; }
+.rp-chart-kind svg { width: 15px; height: 15px; }
+.dock-input.rp-chart-short { width: 62px; }

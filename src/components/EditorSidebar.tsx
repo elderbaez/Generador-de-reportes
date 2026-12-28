@@ -18,7 +18,7 @@ import { fileToAsset } from '../theme/assets';
 import {
   Layers,
   FileText,
-  BarChart3,
+  BarChart3, ChartPie,
   AlertCircle,
   Image as ImageIcon,
   CheckSquare,
@@ -762,6 +762,12 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                       title: 'Mapa / croquis',
                       desc: 'Punto en coordenadas UTM SIRGAS o lat/lon sobre calles o satélite',
                       icon: <MapPinned className="w-4 h-4 text-[#0b455b]" />,
+                    },
+                    {
+                      type: 'chart' as BlockType,
+                      title: 'Gráfico',
+                      desc: 'Barras, líneas, áreas, torta o toroide; se pega de Excel o sale de los rubros',
+                      icon: <ChartPie className="w-4 h-4 text-[#0b455b]" />,
                     },
                     {
                       type: 'gantt' as BlockType,

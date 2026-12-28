@@ -15,15 +15,7 @@ import {
 import {
   Plus, TrendingUp, TrendingDown, FileSpreadsheet, Target, Activity, Minus, Eraser, ClipboardPaste, Sparkles,
 } from 'lucide-react';
-import { CsvImportButton } from '@/src/components/table/CsvImport';
-import { CsvField, csvNumber } from '../../utils/csv';
 import { GlassRingArc } from '../GlassRingArc';
-
-const SCURVE_CSV_FIELDS: CsvField[] = [
-  { key: 'period', label: 'Período', keywords: ['periodo', 'mes', 'period', 'fecha'] },
-  { key: 'planned', label: 'Prog. mes %', keywords: ['prog', 'planif', 'previsto', 'planned'], numeric: true },
-  { key: 'actual', label: 'Real mes %', keywords: ['real', 'ejecut', 'actual'], numeric: true },
-];
 
 /* =====================================================================
    Tipos y constantes
@@ -222,14 +214,17 @@ function useScbStyles() {
 }
 
 const recomputeCumulative = (list: SCurvePeriodItem[]): SCurvePeriodItem[] => {
-  let pCum = 0;
-  let aCum = 0;
+  // Se redondea solo lo que se muestra: redondear en cada paso desviaba la curva en tablas largas
+  const show = (v: number) => Math.min(100, Math.round(v * 10) / 10);
+  let pSum = 0;
+  let aSum = 0;
   return list.map((item) => {
-    pCum = Math.min(100, Number((pCum + (item.plannedPercent || 0)).toFixed(1)));
+    pSum += item.plannedPercent || 0;
+    const pCum = show(pSum);
     let actCum: number | undefined;
     if (item.actualPercent != null && !isNaN(item.actualPercent)) {
-      aCum = Math.min(100, Number((aCum + item.actualPercent).toFixed(1)));
-      actCum = aCum;
+      aSum += item.actualPercent;
+      actCum = show(aSum);
     }
     return { ...item, plannedCumulative: pCum, actualCumulative: actCum };
   });
@@ -542,7 +537,7 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
         <>
           <EditDock slot="options">
             {onChangeMode && (
-              <DockGroup label="Datos">
+              <DockGroup label="Mostrar">
                 <DockSegmented
                   value={mode}
                   options={[{ value: 'periods', label: 'Por períodos' }, { value: 'series', label: 'Por fechas' }]}
@@ -553,49 +548,27 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
                 />
               </DockGroup>
             )}
-            {isSeries ? (
-              <>
-                <DockGroup>
-                  <DockButton variant="primary" onClick={() => setDataModal('datos')} title="Pegar columnas de Excel, cargar un CSV o editar los datos como texto">
-                    <ClipboardPaste /> Datos
-                  </DockButton>
-                  <DockButton onClick={() => setDataModal('guia')} title="Instrucciones para que una IA convierta tu planilla al formato correcto">
-                    <Sparkles /> Guía IA
-                  </DockButton>
-                  <DockButton onClick={() => onUpdateSeries?.(planned, [])} title="Borra los puntos del avance real (conserva el programado)">
-                    <Eraser /> Limpiar real
-                  </DockButton>
-                </DockGroup>
-                {showTable && onChangeTableStep && (
-                  <DockGroup label="Tabla cada">
-                    <DockSegmented
-                      value={tableStep}
-                      options={[{ value: 'week', label: 'Semana' }, { value: 'month', label: 'Mes' }, { value: 'quarter', label: 'Trimestre' }, { value: 'all', label: 'Todos' }]}
-                      onChange={(v) => onChangeTableStep(v as TableStep)}
-                    />
-                  </DockGroup>
-                )}
-              </>
-            ) : (
             <DockGroup>
-              <DockButton variant="primary" onClick={() => ops.addRow(periods.length - 1)}><Plus /> Agregar mes</DockButton>
-              <CsvImportButton<SCurvePeriodItem>
-                fields={SCURVE_CSV_FIELDS}
-                templateName="curva-s"
-                title="períodos de la Curva S"
-                sampleRows={[['Mes 1 (Sep)', '4,0', '4,0'], ['Mes 2 (Oct)', '8,5', '']]}
-                toRow={(rec) => {
-                  const prog = csvNumber(rec.planned);
-                  if (!rec.period || prog == null) return null;
-                  return { id: newRowId('sc'), period: rec.period, plannedPercent: prog, plannedCumulative: 0, actualPercent: csvNumber(rec.actual) };
-                }}
-                onImport={(rows, mode) => update(mode === 'append' ? [...periods, ...rows] : rows)}
-              />
-              <DockButton onClick={() => update(periods.map((p) => ({ ...p, actualPercent: undefined })))}
-                title="Borra los avances reales de todos los meses">
-                <Eraser /> Limpiar reales
+              <DockButton variant="primary" onClick={() => setDataModal('datos')} title="Pegar columnas de Excel, cargar un CSV o editar los datos como texto (con o sin fechas)">
+                <ClipboardPaste /> Datos
+              </DockButton>
+              <DockButton onClick={() => setDataModal('guia')} title="Instrucciones para que una IA convierta tu planilla al formato correcto">
+                <Sparkles /> Guía IA
+              </DockButton>
+              {!isSeries && <DockButton onClick={() => ops.addRow(periods.length - 1)}><Plus /> Agregar mes</DockButton>}
+              <DockButton title="Borra el avance real (conserva el programado)"
+                onClick={() => (isSeries ? onUpdateSeries?.(planned, []) : update(periods.map((p) => ({ ...p, actualPercent: undefined }))))}>
+                <Eraser /> Limpiar real
               </DockButton>
             </DockGroup>
+            {isSeries && showTable && onChangeTableStep && (
+              <DockGroup label="Tabla cada">
+                <DockSegmented
+                  value={tableStep}
+                  options={[{ value: 'week', label: 'Semana' }, { value: 'month', label: 'Mes' }, { value: 'quarter', label: 'Trimestre' }, { value: 'all', label: 'Todos' }]}
+                  onChange={(v) => onChangeTableStep(v as TableStep)}
+                />
+              </DockGroup>
             )}
             <DockGroup>
               <DockCheck label="Indicadores" checked={showIndicators} onChange={() => onToggleShowIndicators?.()} />
@@ -802,7 +775,10 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
           planned={planned}
           actual={actual}
           initialTab={dataModal}
-          onApply={(p, a) => onUpdateSeries?.(p, a)}
+          periods={data ?? []}
+          mode={mode}
+          onApply={(p, a) => { onUpdateSeries?.(p, a); if (!isSeries) onChangeMode?.('series'); }}
+          onApplyPeriods={(rows) => { update(rows); if (isSeries) onChangeMode?.('periods'); }}
           onClose={() => setDataModal(null)}
         />
       )}

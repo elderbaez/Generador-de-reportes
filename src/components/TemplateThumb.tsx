@@ -118,6 +118,13 @@ function sketch(b: BlockConfig, photoCols: number): React.ReactNode {
             ))}
           </div></>
       );
+    case 'chart':
+      return (
+        <><Title w={40} />
+          <div className="flex items-end justify-center gap-[5px]" style={{ height: 36, borderBottom: `1px solid ${LINE}` }}>
+            {[55, 85, 40, 70, 95].map((h, i) => <div key={i} style={{ width: 9, height: `${h}%`, background: i === 3 ? GOLD : BRAND, borderRadius: '2px 2px 0 0' }} />)}
+          </div></>
+      );
     case 'gantt':
       return (
         <><Title w={50} />

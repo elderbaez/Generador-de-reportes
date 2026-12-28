@@ -165,6 +165,7 @@ export type BlockType =
   | 'html'
   | 'diagram'
   | 'gantt'
+  | 'chart'
   | 'map'
   | 'footer';
 
@@ -371,6 +372,33 @@ export interface BlockConfig {
   htmlCode?: string;
   /** Módulo HTML/SVG: pie y prefijo de numeración (como las figuras) */
   htmlCaption?: string;
+  /** Módulo Gráfico (barras, líneas, torta…), ver utils/chart */
+  chartKind?: import('./utils/chart').ChartKind;
+  chartSource?: 'own' | 'rubrics';
+  /** Con los rubros como origen: también los subrubros */
+  chartRubricsAll?: boolean;
+  chartSeries?: import('./utils/chart').ChartSeries[];
+  chartRows?: import('./utils/chart').ChartRow[];
+  chartUnit?: string;
+  chartDecimals?: number;
+  chartLayout?: import('./utils/chart').ChartLayout;
+  chartSort?: import('./utils/chart').ChartSort;
+  /** Serie que muestra la torta (id); sin elegir, la primera */
+  chartPieSeries?: string;
+  chartGroupOthers?: boolean;
+  chartShowValues?: boolean;
+  chartShowTable?: boolean;
+  chartFull100?: boolean;
+  /** Líneas: el eje arranca en cero (por defecto sí) */
+  chartZero?: boolean;
+  chartTarget?: number;
+  chartTargetMode?: import('./utils/chart').ChartTargetMode;
+  chartTargetLabel?: string;
+  chartPalette?: import('./utils/chart').ChartPalette;
+  /** Alto del dibujo; sin valor, automático */
+  chartHeightMm?: number;
+  chartCaption?: string;
+  chartPrefix?: string;
   /** Módulo Cronograma (Gantt), ver utils/gantt */
   ganttTasks?: import('./utils/gantt').GanttTask[];
   ganttScale?: import('./utils/gantt').GanttScale;
