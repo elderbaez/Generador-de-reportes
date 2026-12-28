@@ -71,3 +71,20 @@
 .rp-chart-kind { display: inline-flex; }
 .rp-chart-kind svg { width: 15px; height: 15px; }
 .dock-input.rp-chart-short { width: 62px; }
+/* Pareto y cascada: íconos girados para que se lean como columnas */
+.rp-chart-kind .rp-chart-turn { transform: rotate(-90deg); }
+
+/* ---- Barras + línea, Pareto, cascada, medidor y radar ---- */
+.rp-chart-mark.is-soft { opacity: .38; }
+.rp-chart-link { stroke: color-mix(in srgb, var(--rp-text, #172033) 45%, transparent); stroke-width: 1; }
+.rp-chart-cum { fill: none; stroke: color-mix(in srgb, var(--rp-text, #172033) 78%, transparent); stroke-width: 2; stroke-linejoin: round; }
+.rp-chart-cumdot { fill: color-mix(in srgb, var(--rp-text, #172033) 88%, var(--paper, #fff)); stroke: var(--paper, #fff); stroke-width: 2; paint-order: stroke; }
+.rp-chart-key.is-cum { height: 3px; width: 14px; background: color-mix(in srgb, var(--rp-text, #172033) 78%, transparent); }
+.rp-chart-gtrack { fill: none; stroke: var(--rp-track-bg, #eef2f7); }
+.rp-chart-garc { fill: var(--c); }
+.rp-chart-gmark { stroke: var(--rp-text, #172033); stroke-width: 2; }
+.rp-chart-gmark.is-under { stroke: var(--paper, #fff); stroke-width: 6; }
+.rp-chart-ring { fill: none; stroke: var(--rp-line, #e2e8f0); stroke-width: 1; }
+.rp-chart-web { fill: var(--c); fill-opacity: .12; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; }
+.rp-chart-val.is-soft { font-weight: 600; fill: color-mix(in srgb, var(--rp-text, #172033) 78%, transparent); }
+.rp-chart-halo { stroke: var(--paper, #fff); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }

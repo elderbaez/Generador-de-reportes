@@ -391,6 +391,10 @@ export interface BlockConfig {
   chartFull100?: boolean;
   /** Líneas: el eje arranca en cero (por defecto sí) */
   chartZero?: boolean;
+  /** Barras + línea: la línea es el acumulado calculado, o la última serie de la tabla */
+  chartCombo?: 'accum' | 'last';
+  /** Cascada: nombre de la barra final */
+  chartTotalLabel?: string;
   chartTarget?: number;
   chartTargetMode?: import('./utils/chart').ChartTargetMode;
   chartTargetLabel?: string;

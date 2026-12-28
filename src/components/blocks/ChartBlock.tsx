@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  BarChart3, BarChartHorizontal, ChartArea, ChartLine, ChartPie, ClipboardPaste, Donut, Link2, Plus, Sparkles, X,
+  BarChart3, BarChartHorizontal, ChartArea, ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartNoAxesGantt, ChartPie, ClipboardPaste, Donut, Gauge, Link2, Radar, Plus, Sparkles, X,
 } from 'lucide-react';
 import type { BlockConfig, RubricItem } from '../../types';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
@@ -10,7 +10,7 @@ import {
 } from '../table/NotionTable';
 import { stripRefTags } from '../../utils/refs';
 import {
-  CHART_COLOR_IDS, CHART_HEIGHT, MAX_SERIES, chartColor, chartData, chartHeightMm, fmtChart, isPie, newChartId, parseChartNumber,
+  CHART_COLOR_IDS, CHART_HEIGHT, MAX_SERIES, chartColor, chartData, chartHeightMm, fmtChart, hasOwnOrder, isPie, isSingle, newChartId, paretoRows, parseChartNumber,
   pieSeriesOf, pieSlices, type ChartColor, type ChartKind, type ChartLayout, type ChartPalette, type ChartRow, type ChartSeries,
   type ChartSort, type ChartTargetMode,
 } from '../../utils/chart';
@@ -40,8 +40,13 @@ const KINDS: { value: ChartKind; label: React.ReactNode }[] = [
   { value: 'vbar', label: icon(<BarChart3 />, 'Barras verticales') },
   { value: 'line', label: icon(<ChartLine />, 'Líneas') },
   { value: 'area', label: icon(<ChartArea />, 'Áreas') },
+  { value: 'combo', label: icon(<ChartNoAxesCombined />, 'Barras + línea') },
   { value: 'pie', label: icon(<ChartPie />, 'Torta') },
   { value: 'donut', label: icon(<Donut />, 'Toroide') },
+  { value: 'pareto', label: icon(<ChartBarDecreasing className="rp-chart-turn" />, 'Pareto: las causas que más pesan') },
+  { value: 'waterfall', label: icon(<ChartNoAxesGantt className="rp-chart-turn" />, 'Cascada: de un valor inicial al final') },
+  { value: 'gauge', label: icon(<Gauge />, 'Medidor') },
+  { value: 'radar', label: icon(<Radar />, 'Radar') },
 ];
 
 export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, label, isEditing = false, onUpdateConfig, onStartEditing }) => {
@@ -49,6 +54,8 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
   const [modal, setModal] = useState<null | 'datos' | 'guia'>(null);
   const kind = block.chartKind ?? 'hbar';
   const pie = isPie(kind);
+  const single = isSingle(kind);
+  const bars = kind === 'hbar' || kind === 'vbar';
   const isLine = kind === 'line' || kind === 'area';
   const data = useMemo(() => chartData(block, rubrics), [block, rubrics]);
   const series = block.chartSeries ?? [];
@@ -57,7 +64,11 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
   const caption = block.chartCaption ?? '';
   const hasData = data.rows.some((r) => data.series.some((s) => r.values[s.id] != null));
   const pieInfo = pie && hasData ? pieSlices(block, data) : null;
-  const drawable = hasData && (!pieInfo || pieInfo.slices.length > 0);
+  const drawable = hasData && (!pieInfo || pieInfo.slices.length > 0)
+    && (kind !== 'pareto' || paretoRows(block, data, 80).rows.length > 0) && (kind !== 'radar' || data.rows.length >= 3);
+  // Barras + línea no usa el 100 %: ahí el acumulado no tendría sentido
+  const combo = kind === 'combo';
+  const comboLine = data.series.length < 2 ? 'accum' : block.chartCombo ?? 'accum';
   const layout: ChartLayout = block.chartLayout ?? 'group';
   const targetOn = block.chartTarget != null;
 
@@ -82,7 +93,7 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
 
       <figure className="rp-chart">
         {drawable ? <ChartPlot block={block} data={data} heightMm={height} /> : (
-          <div className="rp-chart-empty no-print" onDoubleClick={onStartEditing}><BarChart3 /> {data.fromRubrics ? 'El informe no tiene rubros para graficar' : 'Sin datos: doble clic para cargarlos o pegarlos de Excel'}</div>
+          <div className="rp-chart-empty no-print" onDoubleClick={onStartEditing}><BarChart3 /> {hasData && kind === 'radar' ? 'Un radar necesita al menos 3 categorías' : data.fromRubrics ? 'El informe no tiene rubros para graficar' : 'Sin datos: doble clic para cargarlos o pegarlos de Excel'}</div>
         )}
         {!!pieInfo?.negatives && isEditing && (
           <div className="rp-chart-note no-print">Una torta no puede mostrar valores negativos: {pieInfo.negatives === 1 ? 'hay uno que no se dibuja' : `hay ${pieInfo.negatives} que no se dibujan`}.</div>
@@ -120,13 +131,21 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
               </label>
             </DockGroup>
           )}
-          {!pie && !isLine && data.series.length > 1 && (
+          {bars && data.series.length > 1 && (
             <DockGroup label="Series">
               <DockSegmented<ChartLayout> value={layout} onChange={(v) => set({ chartLayout: v })}
                 options={[{ value: 'group', label: 'Agrupadas' }, { value: 'stack', label: 'Apiladas' }, { value: 'stack100', label: 'Al 100 %' }]} />
             </DockGroup>
           )}
-          {pie && data.series.length > 1 && (
+          {combo && data.series.length > 1 && (
+            <>
+              <DockGroup label="La línea es">
+                <DockSegmented<'accum' | 'last'> value={comboLine} onChange={(v) => set({ chartCombo: v })}
+                  options={[{ value: 'accum', label: 'El acumulado' }, { value: 'last', label: 'La última serie' }]} />
+              </DockGroup>
+            </>
+          )}
+          {single && data.series.length > 1 && (
             <label className="dock-group">
               <span className="dock-label">Serie</span>
               <select className="dock-input" value={pieSeriesOf(block, data.series)?.id} onChange={(e) => set({ chartPieSeries: e.target.value })}>
@@ -134,29 +153,35 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
               </select>
             </label>
           )}
-          {!pie && !(layout === 'stack100' && !isLine && data.series.length > 1) && (
-            <DockGroup label="Línea de meta">
-              <input type="text" inputMode="decimal" className="dock-input rp-chart-short" placeholder="sin línea" key={String(block.chartTarget)}
+          {(bars || isLine || combo || kind === 'gauge' || kind === 'pareto') && !(layout === 'stack100' && bars && data.series.length > 1) && (
+            <DockGroup label={kind === 'pareto' ? 'Corte (%)' : kind === 'gauge' ? 'Meta' : 'Línea de meta'}>
+              <input type="text" inputMode="decimal" className="dock-input rp-chart-short" placeholder={kind === 'pareto' ? '80' : kind === 'gauge' ? 'sin meta' : 'sin línea'} key={String(block.chartTarget)}
                 defaultValue={block.chartTarget == null ? '' : String(block.chartTarget).replace('.', ',')}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                 onBlur={(e) => { const v = parseChartNumber(e.target.value) ?? undefined; if (v !== block.chartTarget) set({ chartTarget: v }); else if (v == null) e.target.value = ''; }} />
-              {targetOn && (
+              {targetOn && kind !== 'pareto' && (
                 <>
-                  <DockSegmented<ChartTargetMode> value={block.chartTargetMode ?? 'none'} onChange={(v) => set({ chartTargetMode: v })}
-                    options={[{ value: 'none', label: 'Meta' }, { value: 'min', label: 'Mínimo' }, { value: 'max', label: 'Máximo' }]} />
+                  {!combo && <DockSegmented<ChartTargetMode> value={block.chartTargetMode ?? 'none'} onChange={(v) => set({ chartTargetMode: v })}
+                    options={[{ value: 'none', label: 'Meta' }, { value: 'min', label: 'Mínimo' }, { value: 'max', label: 'Máximo' }]} />}
                   <input type="text" className="dock-input" placeholder="nombre" title="Nombre de la línea, por ejemplo «fck de proyecto»"
                     value={block.chartTargetLabel ?? ''} onChange={(e) => set({ chartTargetLabel: e.target.value })} />
                 </>
               )}
             </DockGroup>
           )}
-          <DockGroup label="Orden">
+          {kind === 'waterfall' && (
+            <label className="dock-group" title="La primera fila es el punto de partida; las demás suman o restan. Esta barra se calcula sola.">
+              <span className="dock-label">Barra final</span>
+              <input type="text" className="dock-input" value={block.chartTotalLabel ?? ''} placeholder="Total" onChange={(e) => set({ chartTotalLabel: e.target.value })} />
+            </label>
+          )}
+          {!hasOwnOrder(kind) && <DockGroup label="Orden">
             <DockSegmented<ChartSort> value={block.chartSort ?? 'none'} onChange={(v) => set({ chartSort: v })}
               options={[{ value: 'none', label: 'Tabla' }, { value: 'desc', label: 'Mayor a menor' }, { value: 'asc', label: 'Menor a mayor' }]} />
-          </DockGroup>
+          </DockGroup>}
           <DockCheck label="Valores" checked={block.chartShowValues !== false} onChange={() => set({ chartShowValues: block.chartShowValues === false })} />
           <DockCheck label="Tabla debajo" checked={!!block.chartShowTable} onChange={() => set({ chartShowTable: !block.chartShowTable })} />
-          {!pie && data.unit.trim() === '%' && (
+          {(bars || isLine || combo || kind === 'radar') && data.unit.trim() === '%' && (
             <DockCheck label="Escala hasta 100 %" checked={block.chartFull100 ?? data.fromRubrics} onChange={() => set({ chartFull100: !(block.chartFull100 ?? data.fromRubrics) })} />
           )}
           {kind === 'line' && <DockCheck label="Eje desde cero" checked={block.chartZero !== false} onChange={() => set({ chartZero: block.chartZero === false })} />}
@@ -224,10 +249,12 @@ const ChartEditor: React.FC<{ block: BlockConfig; series: ChartSeries[]; rows: C
   });
   const pie = isPie(block.chartKind);
   // Con una sola serie el color puede ir por categoría (destacar una barra, elegir porciones)
-  const byRow = pie || series.length === 1;
+  const single = isSingle(block.chartKind);
+  const byRow = single || series.length === 1;
   const slices = pie ? new Map(pieSlices({ ...block, chartGroupOthers: false }, chartData(block)).slices.map((s) => [s.id, s.color])) : null;
   return (
     <div ref={rootRef} className="nt-root rp-chart-editor no-print">
+      {block.chartKind === 'waterfall' && <div className="rp-chart-note">La primera fila es el punto de partida; las demás suman o restan (con signo −). La barra final se calcula sola.</div>}
       <TableHint />
       <BulkBar ops={ops} noun={['fila', 'filas']} />
       <div className="rp-chart-edscroll">
@@ -241,7 +268,7 @@ const ChartEditor: React.FC<{ block: BlockConfig; series: ChartSeries[]; rows: C
                 {series.map((s, k) => (
                   <th key={s.id} className="rp-chart-sth">
                     <div>
-                      {!pie && (
+                      {!single && (
                         <PillSelectCell<ChartColor | 'auto'> value={s.color ?? 'auto'} options={colorOptions(block.chartPalette, chartColor(block.chartPalette, k))} row={0} col={2 + k}
                           isEditing caption={`Color de ${s.name}`} onChange={(v) => patchSeries(s.id, { color: v === 'auto' ? undefined : v })} />
                       )}

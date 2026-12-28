@@ -7,7 +7,7 @@ import type { BlockConfig, RubricItem } from '../types';
 import { detectDecimal, detectDelimiter, normalizeNumber, normalizeText, splitCsv, type CsvDecimal } from './csv';
 import { rubricStats } from './rubrics';
 
-export type ChartKind = 'hbar' | 'vbar' | 'line' | 'area' | 'pie' | 'donut';
+export type ChartKind = 'hbar' | 'vbar' | 'line' | 'area' | 'pie' | 'donut' | 'combo' | 'pareto' | 'waterfall' | 'gauge' | 'radar';
 export type ChartLayout = 'group' | 'stack' | 'stack100';
 export type ChartSort = 'none' | 'desc' | 'asc';
 export type ChartColor = 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8';
@@ -104,6 +104,10 @@ export function niceScale(lo: number, hi: number, count = 5): NiceScale {
 /* ---------- Datos que se dibujan ---------- */
 
 export const isPie = (k?: ChartKind) => k === 'pie' || k === 'donut';
+/** Los que muestran una sola serie (si hay varias se elige cuál) */
+export const isSingle = (k?: ChartKind) => isPie(k) || k === 'pareto' || k === 'waterfall' || k === 'gauge';
+/** Tienen su propio orden: no se reordenan */
+export const hasOwnOrder = (k?: ChartKind) => k === 'pareto' || k === 'waterfall';
 const RUBRIC_SERIES: ChartSeries = { id: 'avance', name: 'Avance' };
 
 export interface ChartData { series: ChartSeries[]; rows: ChartRow[]; unit: string; decimals: number; fromRubrics: boolean }
@@ -121,8 +125,8 @@ export function chartData(b: BlockConfig, rubrics: RubricItem[] = []): ChartData
       : [{ id: r.id, label: r.description || r.item, values: { avance: pct[i] } }]));
   }
   rows = rows.filter((r) => r.label.trim() || series.some((s) => r.values[s.id] != null));
-  if (b.chartSort && b.chartSort !== 'none') {
-    const key = (r: ChartRow) => (isPie(b.chartKind) ? r.values[pieSeriesOf(b, series)?.id ?? ''] ?? 0
+  if (b.chartSort && b.chartSort !== 'none' && !hasOwnOrder(b.chartKind)) {
+    const key = (r: ChartRow) => (isSingle(b.chartKind) ? r.values[pieSeriesOf(b, series)?.id ?? ''] ?? 0
       : series.reduce((a, s) => a + (r.values[s.id] ?? 0), 0));
     const dir = b.chartSort === 'asc' ? 1 : -1;
     rows = [...rows].sort((x, y) => dir * (key(x) - key(y)));
@@ -157,6 +161,43 @@ export function pieSlices(b: BlockConfig, d: ChartData): { slices: Slice[]; tota
   return { slices, total, negatives: all.filter((x) => x.v < 0).length };
 }
 
+/* ---------- Pareto y cascada ---------- */
+
+export interface ParetoRow { id: string; label: string; value: number; share: number; cum: number; vital: boolean; color?: ChartColor }
+/**
+ * De mayor a menor con su acumulado. `vital`: las causas que hacen falta para llegar al corte (80 %).
+ * «Otros» va siempre al final, aunque sume mucho.
+ */
+export function paretoRows(b: BlockConfig, d: ChartData, cut: number): { rows: ParetoRow[]; total: number } {
+  const s = pieSeriesOf(b, d.series);
+  const pos = (s ? d.rows : []).map((r) => ({ r, v: r.values[s.id] ?? 0 })).filter((x) => x.v > 0);
+  const other = (l: string) => /^(los |las )?(demas|otr[oa]s?|resto|varios)\b/.test(normalizeText(l));
+  pos.sort((x, y) => Number(other(x.r.label)) - Number(other(y.r.label)) || y.v - x.v);
+  const total = pos.reduce((a, x) => a + x.v, 0);
+  let acc = 0;
+  const rows = pos.map((x) => {
+    const before = (acc / total) * 100;
+    acc += x.v;
+    return { id: x.r.id, label: x.r.label, value: x.v, share: (x.v / total) * 100, cum: (acc / total) * 100, vital: before < cut - 1e-6 && !other(x.r.label), color: x.r.color };
+  });
+  return { rows, total };
+}
+
+export interface WaterStep { id: string; label: string; kind: 'start' | 'up' | 'down' | 'end'; from: number; to: number; value: number; color?: ChartColor }
+/** La primera fila es el punto de partida; las demás suman o restan; al final va el resultado */
+export function waterSteps(b: BlockConfig, d: ChartData): WaterStep[] {
+  const s = pieSeriesOf(b, d.series);
+  const rows = (s ? d.rows : []).filter((r) => r.values[s.id] != null);
+  let acc = 0;
+  const out: WaterStep[] = rows.map((r, i) => {
+    const v = r.values[s.id]!, from = i ? acc : 0;
+    acc = from + v;
+    return { id: r.id, label: r.label, kind: !i ? 'start' : v >= 0 ? 'up' : 'down', from, to: acc, value: v, color: r.color };
+  });
+  if (out.length > 1) out.push({ id: 'total', label: (b.chartTotalLabel || '').trim() || 'Total', kind: 'end', from: 0, to: acc, value: acc });
+  return out;
+}
+
 /** Alto del dibujo en mm: el elegido, o uno según el tipo y la cantidad de barras */
 export function chartHeightMm(b: BlockConfig, rubrics: RubricItem[] = []): number {
   if (b.chartKind === 'hbar') {
@@ -167,7 +208,9 @@ export function chartHeightMm(b: BlockConfig, rubrics: RubricItem[] = []): numbe
     const least = Math.min(CHART_HEIGHT.max, d.rows.length * Math.max(4, bars * 2.2) + 7);
     return Math.max(least, Math.min(CHART_HEIGHT.max, b.chartHeightMm ?? auto));
   }
-  return b.chartHeightMm ?? CHART_HEIGHT.def;
+  if (b.chartHeightMm) return b.chartHeightMm;
+  if (b.chartKind === 'gauge') return Math.min(CHART_HEIGHT.max, Math.max(1, Math.ceil(chartData(b, rubrics).rows.length / 4)) * 42);
+  return b.chartKind === 'radar' ? 85 : CHART_HEIGHT.def;
 }
 
 export function exampleChart(): Pick<BlockConfig, 'chartSeries' | 'chartRows' | 'chartUnit'> {
