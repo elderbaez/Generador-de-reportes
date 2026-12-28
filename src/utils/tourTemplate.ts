@@ -106,7 +106,7 @@ function blocks(): BlockConfig[] {
     chapter('c-contract', 'Contrato y avance', 'Los datos del contrato se cargan una vez en **Datos generales**, dentro del panel **Editar**, y se repiten donde haga falta. El plazo se calcula con las fechas; los indicadores también pueden escribirse a mano o salir de una fórmula.'),
     blk('metrics', 'contract_metrics', 'Contrato e indicadores', { showTitle: false }),
     blk('rubrics', 'situation', 'Rubros de obra', { rubricsItems: DEFAULT_RUBRICS.slice(0, 8) }),
-    say('rubrics-tip', 'Los rubros se pueden **pegar desde Excel** o importar de un CSV. Las filas se arrastran, se seleccionan en grupo y se duplican; así funcionan todas las tablas del programa.'),
+    say('rubrics-tip', 'Los rubros se pueden **pegar desde Excel** o importar de un CSV, aunque el número venga pegado al nombre («3.1 Techo»). Si la planilla trae el peso de cada rubro, los promedios se ponderan. Las filas se arrastran, se seleccionan en grupo y se duplican; así funcionan todas las tablas del programa.'),
     blk('pending', 'pending', 'Pendencias', { pendingsItems: DEFAULT_PENDINGS }),
 
     /* ---- Planificación ---- */

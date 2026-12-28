@@ -15,6 +15,8 @@ export interface RubricItem {
   percent: number;
   group: boolean;
   comment?: boolean;
+  /** Peso en la obra (%, monto…): si se carga, los promedios se ponderan. Solo importa la proporción */
+  weight?: number;
 }
 
 export interface PendingItem {
