@@ -50,6 +50,21 @@
 }
 
 /* Print specific styles */
+/* Borde del módulo que está bajo el puntero: ayuda de pantalla, nunca va al papel, al PDF
+   del programa (rp-exporting), a la vista para compartir ni al HTML exportado */
+@media screen {
+  html:not(.rp-exporting):not(.rp-share-view) .rp-block.is-pointed {
+    outline: 1px dashed rgb(56 189 248 / .7);
+    outline-offset: -1px;
+    border-radius: 2px;
+  }
+}
+@media print {
+  /* Con Ctrl+P mientras se edita: sin el marco del editor */
+  .rp-block { transition: none !important; }
+  .rp-block.is-editing { box-shadow: none !important; outline: none !important; border-radius: 0 !important; }
+}
+
 @media print {
   @page {
     size: A4 portrait;

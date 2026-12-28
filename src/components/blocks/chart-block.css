@@ -5,7 +5,7 @@
 .rp-chart-plot text { font-family: inherit; font-size: 10px; }
 .rp-chart-mark, .rp-chart-key { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .rp-chart-mark { fill: var(--c); }
-.rp-chart-mark:hover { opacity: .85; }
+@media screen { html:not(.rp-exporting) .rp-chart-mark:hover { opacity: .85; } }
 .rp-chart-hatch-bg { fill: var(--rp-obs-critical, #dc2626); }
 .rp-chart-hatch { fill: var(--paper, #fff); opacity: .55; }
 .rp-chart-lbl { fill: var(--rp-text, #172033); font-weight: 500; }

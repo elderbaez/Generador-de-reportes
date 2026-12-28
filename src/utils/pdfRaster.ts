@@ -32,6 +32,8 @@ const keepNode = (n: HTMLElement) => {
   if (!(n instanceof Element)) return true;
   if (n.classList.contains('no-print') || n.tagName === 'BUTTON') return false;
   if (n.getAttribute('role') === 'tooltip') return false;
+  // Una imagen que ya está rota en pantalla (mapa o foto de internet sin conexión) no frena el PDF
+  if (n instanceof HTMLImageElement && n.complete && n.naturalWidth === 0) return false;
   // Lo que en pantalla está oculto (display: none) tampoco va al PDF:
   if (getComputedStyle(n).display === 'none') return false;
   return true;
@@ -228,6 +230,8 @@ export async function renderSheetsToPdf(
 
   // Fotos con la resolución justa (menos memoria: en iPhone las fotos enteras la agotan)
   const restore = await swapForPrint(collectPrintImages(root), { ...preset, dpi, quality: Math.max(quality, 0.85) });
+  // Sin las ayudas de pantalla (borde del módulo bajo el puntero)
+  document.documentElement.classList.add('rp-exporting');
   try {
     let fontEmbedCSS: string | undefined;
     try { fontEmbedCSS = await getFontEmbedCSS(sheets[0]); } catch { fontEmbedCSS = undefined; }
@@ -293,6 +297,7 @@ export async function renderSheetsToPdf(
     }
     return buildPdf(out, title);
   } finally {
+    document.documentElement.classList.remove('rp-exporting');
     restore();
   }
 }
