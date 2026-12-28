@@ -885,7 +885,7 @@ export const WeatherBlock: React.FC<WeatherBlockProps> = ({
         </DockPopover>
       )}
 
-      <div onClick={() => { if (!isEditing) onStartEditing?.(); }} style={!isEditing && onStartEditing ? { cursor: 'pointer' } : undefined}>
+      <div>
         {mode === 'day' ? renderDay() : renderWeek()}
       </div>
     </section>
@@ -907,16 +907,16 @@ const WB_CSS = `
 .wb-root .wb-tile{border:1px solid var(--rp-line);border-radius:var(--rp-radius-in);padding:6px 5px;text-align:center;display:flex;flex-direction:column;align-items:center}
 .wb-root .wb-tile .nt-cell{text-align:center}
 .wb-root .wb-kpi{display:flex;align-items:center;gap:8px;border:1px solid var(--rp-line);border-radius:var(--rp-radius-sm);padding:5px 9px}
-.wb-root .wb-tablewrap,.wb-root .wb-compact{border:1px solid var(--rp-border);border-radius:var(--rp-radius);overflow:visible;background:#fff}
-.wb-root .wb-table{width:100%;border-collapse:separate;border-spacing:0;font-size:7pt;table-layout:fixed}
+.wb-root .wb-tablewrap,.wb-root .wb-compact{border:1px solid var(--rp-border);border-radius:var(--rp-radius);overflow:visible;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.wb-root .wb-table{width:100%;border-collapse:separate;border-spacing:0;font-size:7.5pt;table-layout:fixed}
 .wb-root .wb-table thead th{background:var(--rp-th-bg);color:var(--rp-th-text);padding:5px 2px;border-left:1px solid var(--rp-border);font-size:6.5pt;text-transform:uppercase;letter-spacing:.05em;text-align:center}
 .wb-root .wb-table thead th:first-child{border-left:0;padding:6px 8px;border-top-left-radius:var(--rp-radius-in)}
 .wb-root .wb-table thead th:last-child{border-top-right-radius:var(--rp-radius-in)}
-.wb-root .wb-table tbody td{border-left:1px solid var(--rp-surface-2);border-top:1px solid var(--rp-line)}
+.wb-root .wb-table tbody td{border-left:1px solid var(--rp-line);border-top:1px solid var(--rp-line)}
 .wb-root .wb-table tbody td:first-child{border-left:0}
-.wb-root .wb-table .wb-rowlbl{padding:5px 8px;font-weight:700;color:#334155}
+.wb-root .wb-table .wb-rowlbl{padding:5px 8px;font-weight:700}
 .wb-root .wb-table .nt-cell{text-align:center}
-.wb-root .wb-foot{display:flex;gap:18px;justify-content:flex-end;align-items:center;padding:5px 10px;background:var(--rp-surface-1);border-top:1px solid var(--rp-line);font-size:7pt;color:#475569;border-radius:0 0 var(--rp-radius-in) var(--rp-radius-in)}
+.wb-root .wb-foot{display:flex;gap:18px;justify-content:flex-end;align-items:center;padding:5px 10px;background:var(--rp-surface-1);border-top:1px solid var(--rp-line);font-size:7pt;color:color-mix(in srgb,var(--rp-text,#172033) 70%,transparent);border-radius:0 0 var(--rp-radius-in) var(--rp-radius-in)}
 .wb-root .wb-compact-cell{display:flex;align-items:center;gap:5px;padding:5px 6px;border-right:1px solid var(--rp-line);border-bottom:3px solid}
 .wb-root .wb-compact-cell:last-child{border-right:0}
 .wb-root .wb-compact-cell:first-child{border-top-left-radius:var(--rp-radius-in)}
@@ -936,7 +936,7 @@ const WB_CSS = `
 .wb-root .wb-tile>*,.wb-root .wb-tile span[title]{max-width:100%}
 .wb-root .wb-kpi>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-root .wb-rain-hl{border-radius:4px;padding:0 3px;margin:0 -3px}
-.wb-root .wb-legend{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 10px;border-top:1px solid var(--rp-line);font-size:6.5pt;color:#64748b}
+.wb-root .wb-legend{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 10px;border-top:1px solid var(--rp-line);font-size:6.5pt;color:color-mix(in srgb,var(--rp-text,#172033) 70%,transparent)}
 .wb-root .wb-legend-levels{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .wb-root .wb-legend-levels i{display:inline-block;width:8px;height:8px;border-radius:2px;vertical-align:-1px;margin-right:2px}
 .wb-root .wb-legend-src{font-style:italic;color:#94a3b8}

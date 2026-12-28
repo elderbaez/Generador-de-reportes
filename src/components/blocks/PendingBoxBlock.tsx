@@ -3,6 +3,9 @@ import { Plus, Search, Clock, Loader, Hourglass, CheckCircle2, AlertCircle } fro
 import { PendingItem, ImpactLevel, PendingStatus } from '../../types';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
 import { EditDock, DockButton } from '../EditDock';
+import { CsvImportButton } from '../table/CsvImport';
+import { CsvField, normalizeText } from '../../utils/csv';
+import type { BlockPart } from '../../utils/photoPagination';
 import {
   EditableCell, SuggestCell, PillSelectCell, PillOption, StatusPill,
   useRowOps, NumHeader, NumCell, RowMenuFor, BulkBar, TableHint, newRowId,
@@ -32,16 +35,28 @@ const STATUS: PillOption<PendingStatus>[] = STATUS_DEF.map(([value, cls, icon]) 
   menu: () => <StatusPill cls={cls} icon={icon}>{value}</StatusPill>,
 }));
 
+const PENDING_CSV_FIELDS: CsvField[] = [
+  { key: 'description', label: 'Descripción', keywords: ['descripcion', 'pendencia', 'pendiente', 'situacion', 'asunto', 'detalle', 'description'] },
+  { key: 'responsible', label: 'Responsable', keywords: ['responsable', 'encargado', 'responsible'] },
+  { key: 'deadline', label: 'Plazo', keywords: ['plazo', 'fecha', 'vencimiento', 'limite', 'deadline'] },
+  { key: 'impact', label: 'Impacto', keywords: ['impacto', 'prioridad', 'criticidad', 'impact'] },
+  { key: 'status', label: 'Estado', keywords: ['estado', 'situacion actual', 'status'] },
+];
+
 type SortKey = 'description' | 'responsible' | 'deadline' | 'impact' | 'status';
 const IMPACT_RANK: Record<string, number> = { 'CRÍTICO': 0, 'ALTO': 1, 'MEDIO': 2, 'BAJO': 3 };
 const STATUS_RANK: Record<string, number> = Object.fromEntries(STATUS_DEF.map(([v], i) => [v, i]));
 
 interface PendingBoxBlockProps {
+  blockId: string;
   pendings: PendingItem[];
   title?: string;
   numberIndex?: number | null;
   showTitle?: boolean;
   isEditing?: boolean;
+  /** Tramo de filas que va en esta hoja, si la tabla se reparte en varias */
+  part?: BlockPart;
+  showContinuation?: boolean;
   onUpdateTitle?: (title: string) => void;
   onToggleShowTitle?: () => void;
   onUpdatePendings?: (pendings: PendingItem[]) => void;
@@ -49,11 +64,14 @@ interface PendingBoxBlockProps {
 }
 
 export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
+  blockId,
   pendings,
   title = 'PENDENCIAS Y SITUACIONES RELEVANTES',
   numberIndex,
   showTitle = true,
   isEditing = false,
+  part,
+  showContinuation = true,
   onUpdateTitle,
   onToggleShowTitle,
   onUpdatePendings,
@@ -61,6 +79,10 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ rowId: string; index: number; rect: DOMRect } | null>(null);
+
+  const isCont = !isEditing && !!part && part.index > 0;
+  // Con su índice en la lista completa (la numeración sigue en las hojas siguientes)
+  const rows = pendings.map((p, idx) => ({ p, idx })).slice(isEditing ? 0 : part?.from ?? 0, isEditing ? undefined : part?.to);
 
   const update = (rows: PendingItem[]) => onUpdatePendings?.(rows);
 
@@ -111,6 +133,8 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
         onUpdateTitle={onUpdateTitle}
         onToggleShowTitle={onToggleShowTitle}
         onStartEditing={onStartEditing}
+        continuation={isCont}
+        showContinuation={showContinuation}
       />
 
       {isEditing && (
@@ -119,6 +143,21 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
             <DockButton variant="primary" onClick={() => ops.addRow(pendings.length - 1)}>
               <Plus /> Agregar pendencia
             </DockButton>
+            <CsvImportButton<PendingItem>
+              fields={PENDING_CSV_FIELDS}
+              templateName="pendencias"
+              title="pendencias"
+              sampleRows={[['Definir detalle de junta de dilatación', 'Proyectista', '15/03/2027', 'Alto', 'Pendiente']]}
+              toRow={(rec) => (rec.description ? {
+                id: newRowId('pending'),
+                description: rec.description,
+                responsible: rec.responsible,
+                deadline: rec.deadline,
+                impact: IMPACT.find((o) => normalizeText(rec.impact || '').startsWith(normalizeText(o.value)))?.value ?? 'MEDIO',
+                status: STATUS_DEF.find(([v]) => normalizeText(v) === normalizeText(rec.status || ''))?.[0] ?? 'Pendiente',
+              } : null)}
+              onImport={(rows, mode) => update(mode === 'append' ? [...pendings, ...rows] : rows)}
+            />
           </EditDock>
           <TableHint sortable />
           <BulkBar ops={ops} />
@@ -126,10 +165,7 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
       )}
 
       <div
-        className="nt-wrap rp-table"
-        onClick={() => { if (!isEditing) onStartEditing?.(); }}
-        style={!isEditing && onStartEditing ? { cursor: 'pointer' } : undefined}
-      >
+        className="nt-wrap rp-table">
         <table className={`nt-tbl${isEditing ? ' nt-editing' : ''}`}>
           <colgroup>
             <col style={{ width: '7%' }} />
@@ -152,9 +188,10 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
           <tbody>
             {pendings.length === 0 ? (
               <tr><td colSpan={6} className="nt-empty">No hay pendencias registradas.</td></tr>
-            ) : pendings.map((p, idx) => (
+            ) : rows.map(({ p, idx }) => (
               <tr
                 key={p.id}
+                data-text-chunk={`${blockId}|${p.id}`}
                 className={`${ops.selected.has(p.id) ? 'row-selected ' : ''}${ops.dragOverId === p.id ? 'drag-over' : ''}`}
                 {...ops.dragProps(p.id)}
               >
@@ -164,12 +201,12 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
                   <EditableCell value={p.description} row={idx} col={0} isEditing={isEditing} multiline
                     placeholder="Describir la pendencia…" onCommit={(v) => change(p.id, { description: v })} />
                 </td>
-                <td style={{ color: '#334155', fontWeight: 500 }}>
+                <td className="nt-main">
                   <SuggestCell value={p.responsible} row={idx} col={1} isEditing={isEditing}
                     suggestions={responsibles} caption="Responsables"
                     onCommit={(v) => change(p.id, { responsible: v })} />
                 </td>
-                <td style={{ textAlign: 'center', fontFamily: 'var(--rp-font-num)', color: '#475569' }}>
+                <td className="nt-soft" style={{ textAlign: 'center', fontFamily: 'var(--rp-font-num)' }}>
                   <EditableCell value={p.deadline} row={idx} col={2} isEditing={isEditing}
                     placeholder="dd/mm/aaaa" onCommit={(v) => change(p.id, { deadline: v })} />
                 </td>

@@ -128,14 +128,12 @@
   padding: 0;
   list-style: none;
   counter-reset: it;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  /* sin gap: el paginador suma el alto de cada ítem */
 }
 .rp-obs--list li {
   counter-increment: it;
   position: relative;
-  padding: 3px 8px 3px 26px;
+  padding: 4.5px 8px 4.5px 26px;
   border-bottom: 1px solid var(--rp-line, #e2e8f0);
 }
 .rp-obs--list li:last-child { border-bottom: 0; }
@@ -143,7 +141,7 @@
   content: counter(it);
   position: absolute;
   left: 2px;
-  top: 3.5px;
+  top: 5px;
   width: 15px;
   height: 15px;
   border-radius: 50%;

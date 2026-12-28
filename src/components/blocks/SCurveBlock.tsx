@@ -2,6 +2,7 @@ import { chartWidthMm } from '../../utils/pageSetup';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SCurvePeriodItem, SCurvePoint } from '../../types';
 import { SCurveDataModal } from './SCurveDataModal';
+import type { BlockPart } from '../../utils/photoPagination';
 import {
   cutDate, fmtDate, fmtDateShort, sortPoints, summaryRows, thinLabels, timeTicks, toDays, valueAt, type TableStep,
 } from '../../utils/scurve';
@@ -58,6 +59,9 @@ interface SCurveBlockProps {
   /** Alto del gráfico en mm (por defecto 52) */
   chartHeightMm?: number;
   isEditing?: boolean;
+  /** Tramo de filas que va en esta hoja, si la tabla se reparte en varias */
+  part?: BlockPart;
+  showContinuation?: boolean;
   onUpdateTitle?: (title: string) => void;
   onToggleShowTitle?: () => void;
   onToggleShowIndicators?: () => void;
@@ -193,11 +197,11 @@ const SCB_CSS = `
 /* Columnas calculadas de la tabla */
 .scb-root .nt-tbl tbody td.calc{font-family:var(--rp-font-num);font-weight:700;text-align:center}
 .scb-root .nt-tbl tbody td.calc-plan{background-image:linear-gradient(color-mix(in srgb,var(--rp-primary) 5%,transparent),color-mix(in srgb,var(--rp-primary) 5%,transparent));color:var(--rp-primary)}
-.scb-root .nt-tbl tbody td.calc-real{background-image:linear-gradient(rgba(5,150,105,.07),rgba(5,150,105,.07));color:#064e3b}
+.scb-root .nt-tbl tbody td.calc-real{background-image:linear-gradient(rgba(5,150,105,.07),rgba(5,150,105,.07));color:color-mix(in srgb,var(--rp-real) 65%,var(--rp-text,#172033))}
 .scb-root .nt-tbl tbody td.pct{font-family:var(--rp-font-num);text-align:center;font-weight:700}
 .scb-root .nt-tbl tbody td.pct.plan{color:var(--rp-primary)}
-.scb-root .nt-tbl tbody td.pct.real{color:#047857}
-.scb-root .nt-tbl tbody td.per{font-weight:700;color:#1e293b}
+.scb-root .nt-tbl tbody td.pct.real{color:var(--rp-real)}
+.scb-root .nt-tbl tbody td.per{font-weight:700}
 .scb-cut-chip{margin-left:6px;font-size:7pt;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--rp-real);background:color-mix(in srgb,var(--rp-real) 12%,#fff);border-radius:4px;padding:1px 5px}
 .scb-dv-pos{color:#047857}.scb-dv-neg{color:#e11d48}.scb-muted{color:#cbd5e1;font-weight:500}
 
@@ -252,11 +256,11 @@ interface KpiMetrics {
 }
 
 const KpiPanel: React.FC<{ variant: SCurveKpiVariant; m: KpiMetrics }> = ({ variant, m }) => {
-  const f = (v: number) => v.toFixed(1);
+  const f = (v: number) => fmtNum(v);
   const pct = (v: number) => `${Math.max(0, Math.min(100, v))}%`;
   const DevIcon = m.devState === 'pos' ? TrendingUp : m.devState === 'neg' ? TrendingDown : Minus;
   const sign = m.variance > 0 ? '+' : '';
-  const idx = m.perfIndex != null ? m.perfIndex.toFixed(2) : '—';
+  const idx = m.perfIndex != null ? fmtNum(m.perfIndex, 2) : '—';
 
   if (variant === 'strip') {
     return (
@@ -416,6 +420,8 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
   kpiVariant = 'cards',
   chartHeightMm = SCURVE_CHART_HEIGHT.default,
   isEditing = false,
+  part,
+  showContinuation = true,
   onUpdateTitle,
   onToggleShowTitle,
   onToggleShowIndicators,
@@ -511,7 +517,9 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
     const pp = pts(planned), ap = pts(actual);
     return { t0, t1, X, ticks, keep, pp, ap, cutX: cut ? X(toDays(cut)) : null };
   })();
-  const seriesRows = isSeries && showTable ? summaryRows(planned, actual, tableStep) : [];
+  const isCont = !isEditing && !!part && part.index > 0;
+  const partSlice = <T,>(list: T[]) => (isEditing || !part ? list : list.slice(part.from, part.to));
+  const seriesRows = isSeries && showTable ? partSlice(summaryRows(planned, actual, tableStep)) : [];
   // Etiquetas del eje por períodos: se muestran solo las que caben (la primera y la última siempre)
   const periodKeep = thinLabels(periods.map((_, i) => getX(i)), periods.map((p) => p.period.length * CHAR_W + 4), 8);
 
@@ -525,25 +533,14 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
         onUpdateTitle={onUpdateTitle}
         onToggleShowTitle={onToggleShowTitle}
         onStartEditing={onStartEditing}
+        continuation={isCont}
+        showContinuation={showContinuation}
       />
 
       {/* Opciones de edición → panel flotante (no ocupan lugar en la hoja) */}
       {isEditing && (
         <>
           <EditDock slot="options">
-            <DockGroup>
-              <DockCheck label="Indicadores" checked={showIndicators} onChange={() => onToggleShowIndicators?.()} />
-              <DockCheck label="Tabla" checked={showTable} onChange={() => onToggleShowTable?.()} />
-            </DockGroup>
-            {showIndicators && onChangeKpiVariant && (
-              <DockGroup label="Estilo KPI">
-                <DockSegmented value={kpiVariant} options={SCURVE_KPI_VARIANTS} onChange={onChangeKpiVariant} />
-              </DockGroup>
-            )}
-            {onChangeChartHeight && (
-              <DockSlider label="Alto gráfico" value={chartMm} min={SCURVE_CHART_HEIGHT.min}
-                max={SCURVE_CHART_HEIGHT.max} step={SCURVE_CHART_HEIGHT.step} unit="mm" onChange={onChangeChartHeight} />
-            )}
             {onChangeMode && (
               <DockGroup label="Datos">
                 <DockSegmented
@@ -600,15 +597,31 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
               </DockButton>
             </DockGroup>
             )}
+            <DockGroup>
+              <DockCheck label="Indicadores" checked={showIndicators} onChange={() => onToggleShowIndicators?.()} />
+              <DockCheck label="Tabla" checked={showTable} onChange={() => onToggleShowTable?.()} />
+            </DockGroup>
+            {showIndicators && onChangeKpiVariant && (
+              <DockGroup label="Estilo KPI">
+                <DockSegmented value={kpiVariant} options={SCURVE_KPI_VARIANTS} onChange={onChangeKpiVariant} />
+              </DockGroup>
+            )}
+            {onChangeChartHeight && (
+              <DockSlider label="Alto gráfico" value={chartMm} min={SCURVE_CHART_HEIGHT.min}
+                max={SCURVE_CHART_HEIGHT.max} step={SCURVE_CHART_HEIGHT.step} unit="mm" onChange={onChangeChartHeight} />
+            )}
           </EditDock>
-          {!isSeries && <TableHint />}
+          {!isSeries ? <TableHint /> : (
+            <EditDock slot="hint"><span>La tabla es un resumen calculado: los puntos se cargan y editan con «Datos»</span></EditDock>
+          )}
           {!isSeries && <BulkBar ops={ops} noun={['mes', 'meses']} masculine />}
         </>
       )}
 
-      {showIndicators && <KpiPanel variant={kpiVariant} m={metrics} />}
+      {/* En las hojas siguientes sigue solo la tabla */}
+      {!isCont && showIndicators && <KpiPanel variant={kpiVariant} m={metrics} />}
 
-      <div className="scb-chart">
+      {!isCont && <div className="scb-chart">
         <div className="scb-chart-head">
           <span className="scb-chart-title"><FileSpreadsheet /> Curva S de Avance Programado vs. Real</span>
           <div className="scb-chart-legend">
@@ -666,7 +679,7 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
                     textAnchor={series.cutX > padL + cW - 70 ? 'end' : 'start'}
                     className="scb-cut-lbl"
                   >
-                    {`${metrics.real.toFixed(1).replace('.', ',')} % · ${fmtDateShort(cut!)}`}
+                    {`${fmtNum(metrics.real)} % · ${fmtDateShort(cut!)}`}
                   </text>
                 </g>
               )}
@@ -677,18 +690,14 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
           )}
           {isSeries && !series && (
             <text x={svgWidth / 2} y={svgHeight / 2} textAnchor="middle" className="scb-x-lbl">
-              Sin datos: usa “Datos” para pegar el programado y el real.
+              Sin datos: usá “Datos” para pegar el programado y el real.
             </text>
           )}
         </svg>
-      </div>
+      </div>}
 
       {showTable && isSeries && seriesRows.length > 0 && (
-        <div
-          className="nt-wrap rp-table"
-          onClick={() => { if (!isEditing) onStartEditing?.(); }}
-          style={!isEditing && onStartEditing ? { cursor: 'pointer' } : undefined}
-        >
+        <div className="nt-wrap rp-table" title={isEditing ? 'Resumen calculado con los puntos cargados: se cambian con el botón «Datos»' : undefined}>
           <table className="nt-tbl">
             <colgroup>
               <col style={{ width: '25%' }} />
@@ -708,12 +717,12 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
               {seriesRows.map((r) => {
                 const diff = r.actual != null && r.planned != null ? r.actual - r.planned : null;
                 return (
-                  <tr key={r.date}>
+                  <tr key={r.date} data-text-chunk={`${blockId}|${r.date}`}>
                     <td className="per">{fmtDate(r.date)}{r.isCut && <span className="scb-cut-chip">corte</span>}</td>
                     <td className="calc calc-plan">{r.planned != null ? `${fmtNum(r.planned)}%` : <span className="scb-muted">—</span>}</td>
                     <td className="calc calc-real">{r.actual != null ? `${fmtNum(r.actual)}%` : <span className="scb-muted">—</span>}</td>
                     <td className={`calc ${diff == null ? 'scb-muted' : diff >= 0 ? 'scb-dv-pos' : 'scb-dv-neg'}`}>
-                      {diff != null ? `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%` : '—'}
+                      {diff != null ? `${diff >= 0 ? '+' : ''}${fmtNum(diff)}%` : '—'}
                     </td>
                   </tr>
                 );
@@ -724,11 +733,7 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
       )}
 
       {showTable && !isSeries && (
-        <div
-          className="nt-wrap rp-table"
-          onClick={() => { if (!isEditing) onStartEditing?.(); }}
-          style={!isEditing && onStartEditing ? { cursor: 'pointer' } : undefined}
-        >
+        <div className="nt-wrap rp-table">
           <table className={`nt-tbl${isEditing ? ' nt-editing' : ''}`}>
             <colgroup>
               <col style={{ width: '7%' }} />
@@ -753,11 +758,12 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
             <tbody>
               {periods.length === 0 ? (
                 <tr><td colSpan={7} className="nt-empty">No hay períodos cargados.</td></tr>
-              ) : periods.map((p, idx) => {
+              ) : partSlice(periods.map((p, idx) => ({ p, idx }))).map(({ p, idx }) => {
                 const diff = p.actualCumulative != null ? p.actualCumulative - p.plannedCumulative : null;
                 return (
                   <tr
                     key={p.id}
+                    data-text-chunk={`${blockId}|${p.id}`}
                     className={`${ops.selected.has(p.id) ? 'row-selected ' : ''}${ops.dragOverId === p.id ? 'drag-over' : ''}`}
                     {...ops.dragProps(p.id)}
                   >
@@ -769,7 +775,7 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
                     </td>
                     <td className="pct plan">
                       <NumberCell value={p.plannedPercent} row={idx} col={1} isEditing={isEditing} suffix="%"
-                        placeholder="0.0" required onCommit={(v) => change(p.id, { plannedPercent: v ?? 0 })} />
+                        placeholder="0,0" required onCommit={(v) => change(p.id, { plannedPercent: v ?? 0 })} />
                     </td>
                     <td className="calc calc-plan">{fmtNum(p.plannedCumulative)}%</td>
                     <td className="pct real">
@@ -780,7 +786,7 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
                       {p.actualCumulative != null ? `${fmtNum(p.actualCumulative)}%` : <span className="scb-muted">—</span>}
                     </td>
                     <td className={`calc ${diff == null ? 'scb-muted' : diff >= 0 ? 'scb-dv-pos' : 'scb-dv-neg'}`}>
-                      {diff != null ? `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%` : '—'}
+                      {diff != null ? `${diff >= 0 ? '+' : ''}${fmtNum(diff)}%` : '—'}
                     </td>
                   </tr>
                 );

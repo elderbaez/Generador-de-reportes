@@ -924,14 +924,8 @@ export const ContractMetricsBlock: React.FC<ContractMetricsBlockProps> = ({
     <section
       ref={rootRef}
       className={`nt-root cmb-root px-5 pt-3 pb-2 select-none shrink-0 border-b border-slate-200${isEditing ? ' nt-editing' : ''}`}
-      onClick={(e) => { 
-        // Siempre detener la propagación para evitar que el clic abra el panel lateral
-        // de "Datos generales" o difumine el fondo innecesariamente.
-        e.stopPropagation();
-        if (!isEditing) {
-          onStartEditing?.(); 
-        }
-      }}
+      // El clic no llega a la hoja (abriría el panel lateral); se edita con doble clic, como todos los bloques
+      onClick={(e) => e.stopPropagation()}
     >
       <style>{CMB_CSS}</style>
 

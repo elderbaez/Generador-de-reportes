@@ -22,17 +22,16 @@
 .nt-tbl tbody td { padding: 4px 8px; border-right: 1px solid var(--rp-line); border-bottom: 1px solid var(--rp-line); vertical-align: middle; transition: background-color .12s; }
 .nt-tbl tbody tr:last-child td { border-bottom: 0; }
 .nt-tbl tbody td:last-child { border-right: 0; }
+/* Colores de celda: salen del texto del tema y con poco peso, para que un tema pueda cambiarlos (.rp-table td) */
+.nt-main { font-weight: 500; }
+.nt-soft { color: color-mix(in srgb, var(--rp-text, #172033) 72%, transparent); }
+/* Fila de grupo (rubro principal, tarea resumen) */
+.nt-row-group > td { background: var(--rp-surface-1); font-weight: 700; }
 /* Comportamiento (vale para cualquier tabla, tenga o no la estética nt-tbl) */
 table.nt-editing tbody tr:hover > td { background-color: rgba(241,245,249,.55); }
 table.nt-editing tbody tr.row-selected > td { background-color: rgba(224,242,254,.7) !important; }
 table.nt-editing tbody tr.row-selected:hover > td { background-color: rgba(224,242,254,.9) !important; }
 table.nt-editing tbody tr.drag-over > td { box-shadow: inset 0 2px 0 #0ea5e9; }
-/* Tablas con estética propia y bordes redondeados: dejan ver las herramientas de fila fuera del borde */
-.nt-visible { overflow: visible !important; }
-.nt-round thead tr:first-child > th:first-child { border-top-left-radius: var(--rp-radius-xs); }
-.nt-round thead tr:first-child > th:last-child { border-top-right-radius: var(--rp-radius-xs); }
-.nt-round tbody tr:last-child > td:first-child { border-bottom-left-radius: var(--rp-radius-xs); }
-.nt-round tbody tr:last-child > td:last-child { border-bottom-right-radius: var(--rp-radius-xs); }
 .nt-empty { padding: 16px; text-align: center; color: #94a3b8; font-style: italic; font-size: 7.5pt; }
 
 /* ---------- Columna N.º con selección y herramientas ---------- */
@@ -46,16 +45,19 @@ table.nt-editing tbody tr.drag-over > td { box-shadow: inset 0 2px 0 #0ea5e9; }
 .nt-btn-all:hover { border-color: #475569; }
 .nt-btn-all svg { width: 9px; height: 9px; color: #0b455b; }
 
-.nt-row-tools { position: absolute; right: calc(100% - 6px); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 5; }
+/* Afuera de la tabla y en una sola línea: no tapan la casilla ni las filas vecinas */
+.nt-row-tools { position: absolute; right: 100%; padding-right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 5; }
 table.nt-editing tbody tr:hover .nt-row-tools,
 table.nt-editing tbody tr:focus-within .nt-row-tools { opacity: 1; pointer-events: auto; }
-/* Celda que aloja el canal de herramientas sin columna N.º */
-.nt-gutter { position: relative; }
-.nt-edge-btn.drag.on { background: #0b455b; border-color: #0b455b; color: #fff; }
+/* Primera columna con código (Ítem, Cód.): la casilla va superpuesta para no correr el texto */
+.nt-cell-code { font-family: var(--rp-font-num); }
+.nt-cell-code .nt-chk { position: absolute; left: 3px; top: 50%; transform: translateY(-50%); }
+.nt-cell-code .nt-cell { min-width: 12px; }
 .nt-edge-btn { width: 20px; height: 20px; border: 1px solid #dce3eb; border-radius: 5px; background: #fff; color: #64748b; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(15,23,42,.08); font-size: 11px; padding: 0; line-height: 1; cursor: pointer; transition: background-color .12s, border-color .12s; }
 .nt-edge-btn:hover { background: #f0f7ff; border-color: #93c5fd; color: #1d4ed8; }
 .nt-edge-btn.drag { cursor: grab; font-size: 12px; }
 .nt-edge-btn.drag:active { cursor: grabbing; }
+.nt-edge-btn.drag.on { background: #0b455b; border-color: #0b455b; color: #fff; }
 
 /* ---------- Celda editable (contentEditable) ---------- */
 .nt-cell { -webkit-user-select: text; user-select: text; line-height: 1.4; outline: none; padding: 2px 4px; margin: -2px -4px; border-radius: 4px; transition: background-color .12s, box-shadow .12s; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -90,6 +92,13 @@ table.nt-editing tbody tr:focus-within .nt-row-tools { opacity: 1; pointer-event
 .nt-pill.vencido { background: #fff1f2; color: #9f1239; border-color: #fecdd3; font-weight: 600; }
 .nt-pill.observado { background: #fff7ed; color: #9a3412; border-color: #fed7aa; }
 
+/* ---------- Controles nativos dentro de una celda (fecha, lista) ---------- */
+.nt-input { width: 100%; box-sizing: border-box; font: inherit; color: inherit; border: 0; border-radius: 4px; padding: 2px 4px; margin: -2px 0; background: transparent; outline: none; cursor: pointer; }
+.nt-input:hover:not(:disabled) { background: rgba(241,245,249,.7); }
+.nt-input:focus { background: rgba(219,234,254,.35); box-shadow: inset 0 0 0 1px rgba(147,197,253,.6); }
+.nt-input:disabled { opacity: .4; cursor: default; }
+.nt-tbl td.num { text-align: center; font-family: var(--rp-font-num); font-weight: 700; }
+
 /* ---------- Menús flotantes (portal a body) ---------- */
 .nt-menu { position: fixed; z-index: 1300; min-width: 190px; padding: 6px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 10px 30px rgba(15,23,42,.15); font-family: inherit; }
 .nt-menu-caption { padding: 6px 8px; font-size: 9px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; }
@@ -119,7 +128,7 @@ table.nt-editing tbody tr:focus-within .nt-row-tools { opacity: 1; pointer-event
 .nt-editing .nt-item:hover { background-color: rgba(241,245,249,.55); }
 .nt-editing .nt-item:hover > .nt-row-tools,
 .nt-editing .nt-item:focus-within > .nt-row-tools { opacity: 1; pointer-events: auto; }
-.nt-item > .nt-row-tools { right: auto; left: -24px; top: 50%; }
+.nt-item > .nt-row-tools { right: auto; left: -24px; top: 50%; padding: 0; flex-direction: column; }
 .nt-item.nt-tools-top > .nt-row-tools { left: 2px; top: 2px; transform: none; flex-direction: row; }
 .nt-item.row-selected { background-color: rgba(224,242,254,.7) !important; }
 .nt-item.drag-over { box-shadow: inset 0 2px 0 #0ea5e9; }

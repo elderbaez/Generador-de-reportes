@@ -1,3 +1,4 @@
+import type { BlockPart } from '../../utils/photoPagination';
 import React, { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { stripRefTags } from '../../utils/refs';
 import {
@@ -26,6 +27,10 @@ const PX_PER_MM = 96 / 25.4;
 const PRINT_DPI = 220;
 
 interface DocumentBlockProps {
+  blockId: string;
+  /** Tramo de filas de documentos que va en esta hoja */
+  part?: BlockPart;
+  showContinuation?: boolean;
   title: string;
   numberIndex?: number | null;
   showTitle?: boolean;
@@ -140,6 +145,9 @@ const DocMarkupLayer: React.FC<{
 /* ---------- Bloque ---------- */
 
 export const DocumentBlock: React.FC<DocumentBlockProps> = ({
+  blockId,
+  part,
+  showContinuation = true,
   title,
   numberIndex,
   showTitle = true,
@@ -215,6 +223,8 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({
   const gapPx = DOC_GAP_MM * PX_PER_MM;
   const rows = layoutDocRows(items, widthPx, maxHeightMm * PX_PER_MM, gapPx);
   let flatIndex = -1;
+  const isCont = !isEditing && !!part && part.index > 0;
+  const inPart = (ri: number) => isEditing || !part || (ri >= part.from && ri < part.to);
 
   return (
     <section
@@ -236,13 +246,15 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({
         onUpdateTitle={onUpdateTitle}
         onToggleShowTitle={onToggleShowTitle}
         onStartEditing={onStartEditing}
+        continuation={isCont}
+        showContinuation={showContinuation}
       />
 
-      <div ref={rowsRef} className="rp-doc-rows">
+      <div ref={rowsRef} className="rp-doc-rows" style={{ gap: gapPx }}>
         {items.length === 0 ? (
           <div
             className="rp-doc-empty"
-            onClick={() => { if (isEditing) setModal({}); else onStartEditing?.(); }}
+            onClick={() => { if (isEditing) setModal({}); }}
           >
             <FilePlus2 />
             <span>
@@ -252,8 +264,10 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({
             </span>
           </div>
         ) : (
-          rows.map((row, ri) => (
-            <div key={ri} className="rp-doc-row" style={{ gap: gapPx }}>
+          rows.map((row, ri) => {
+            if (!inPart(ri)) { flatIndex += row.items.length; return null; }
+            return (
+            <div key={ri} className="rp-doc-row" data-text-chunk={`${blockId}|${row.items[0].item.id}`} style={{ gap: gapPx }}>
               {row.items.map(({ item, w, h, outset, boxW }) => {
                 flatIndex += 1;
                 const idx = flatIndex;
@@ -449,7 +463,8 @@ export const DocumentBlock: React.FC<DocumentBlockProps> = ({
                 );
               })}
             </div>
-          ))
+            );
+          })
         )}
       </div>
 

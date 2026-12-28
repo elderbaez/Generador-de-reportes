@@ -4,13 +4,17 @@ import { Plus, CheckCircle2, BadgeCheck, Clock, AlertCircle, XCircle } from 'luc
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
 import { EditDock, DockButton } from '../EditDock';
 import {
-  EditableCell, PillSelectCell, PillOption, StatusPill, useRowOps, RowGutter, RowMenuFor, BulkBar, TableHint, newRowId,
+  EditableCell, PillSelectCell, PillOption, StatusPill, useRowOps, NumHeader, CodeCell, RowMenuFor, BulkBar, TableHint, newRowId,
+  useColumnSort, SortHeader,
 } from '../table/NotionTable';
 import { CsvImportButton } from '../table/CsvImport';
+import type { BlockPart } from '../../utils/photoPagination';
 import { CsvField, normalizeText } from '../../utils/csv';
 
 type SpecStatus = SpecItem['resultOrStatus'];
 const SPEC_STATUSES: SpecStatus[] = ['Conforme', 'Aprobado', 'En ensayo', 'Observado', 'No conforme'];
+
+type SortKey = 'description' | 'specification' | 'resultOrStatus' | 'notes';
 
 const SPEC_CSV_FIELDS: CsvField[] = [
   { key: 'item', label: 'Ítem', keywords: ['item', 'codigo', 'cod', 'nº', 'numero'] },
@@ -36,6 +40,9 @@ interface SpecsBlockProps {
   showTitle?: boolean;
   items?: SpecItem[];
   isEditing?: boolean;
+  /** Tramo de filas que va en esta hoja, si la tabla se reparte en varias */
+  part?: BlockPart;
+  showContinuation?: boolean;
   onUpdateTitle?: (title: string) => void;
   onToggleShowTitle?: () => void;
   onUpdateItems?: (items: SpecItem[]) => void;
@@ -77,6 +84,8 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
   showTitle = true,
   items,
   isEditing = false,
+  part,
+  showContinuation = true,
   onUpdateTitle,
   onToggleShowTitle,
   onUpdateItems,
@@ -85,6 +94,8 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
 
   // Datos de ejemplo solo si el bloque nunca tuvo ítems; una tabla vaciada a mano queda vacía.
   const currentItems = items ?? DEFAULT_SPEC_ITEMS;
+  const isCont = !isEditing && !!part && part.index > 0;
+  const shownItems = currentItems.map((item, idx) => ({ item, idx })).slice(isEditing ? 0 : part?.from ?? 0, isEditing ? undefined : part?.to);
   const rootRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ rowId: string; index: number; rect: DOMRect } | null>(null);
   const update = (rows: SpecItem[]) => onUpdateItems?.(rows);
@@ -104,6 +115,15 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
       notes: '',
     }),
   });
+
+  const { sortKey, sortDir, sortBy } = useColumnSort<SpecItem, SortKey>({
+    rows: currentItems,
+    onChange: update,
+    getValue: (r, key) => (key === 'resultOrStatus' ? SPEC_STATUSES.indexOf(r.resultOrStatus) : (r[key] || '').trim()),
+  });
+  const sh = (key: SortKey, label: string) => (
+    <SortHeader label={label} isEditing={isEditing} dir={sortKey === key ? sortDir : null} onSort={() => sortBy(key)} />
+  );
 
   const handleItemChange = (id: string, patch: Partial<SpecItem>) =>
     update(currentItems.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -144,6 +164,8 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
         onUpdateTitle={onUpdateTitle}
         onToggleShowTitle={onToggleShowTitle}
         onStartEditing={onStartEditing}
+        continuation={isCont}
+        showContinuation={showContinuation}
       />
 
       {/* Opciones de edición → panel flotante (no ocupan lugar en la hoja) */}
@@ -151,7 +173,7 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
         <>
           <EditDock slot="options">
             <DockButton variant="primary" onClick={() => ops.addRow(currentItems.length - 1)}>
-              <Plus /> Agregar ítem de ensayo / material
+              <Plus /> Agregar ítem
             </DockButton>
             <CsvImportButton<SpecItem>
               fields={SPEC_CSV_FIELDS}
@@ -169,7 +191,7 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
               onImport={(rows, mode) => update(mode === 'append' ? [...currentItems, ...rows] : rows)}
             />
           </EditDock>
-          <TableHint gutter />
+          <TableHint sortable first="Ítem" />
           <BulkBar ops={ops} noun={['ítem', 'ítems']} masculine />
         </>
       )}
@@ -187,34 +209,32 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
           </colgroup>
           <thead>
             <tr>
-              <th>Ítem</th>
-              <th className="left">Descripción / Material / Ensayo</th>
-              <th className="left">Especificación / Norma</th>
-              <th>Estado / Dictamen</th>
-              <th className="left">Observaciones / Registro</th>
+              <th><NumHeader ops={ops} isEditing={isEditing} count={currentItems.length} label="Ítem" /></th>
+              <th className="left">{sh('description', 'Descripción / Material / Ensayo')}</th>
+              <th className="left">{sh('specification', 'Especificación / Norma')}</th>
+              <th>{sh('resultOrStatus', 'Estado / Dictamen')}</th>
+              <th className="left">{sh('notes', 'Observaciones / Registro')}</th>
             </tr>
           </thead>
           <tbody>
             {currentItems.length === 0 && (
               <tr><td colSpan={5} className="nt-empty">Sin ítems de ensayo. Agregalos desde el panel de edición.</td></tr>
             )}
-            {currentItems.map((item, idx) => (
+            {shownItems.map(({ item, idx }) => (
               <tr
                 key={item.id}
+                data-text-chunk={`${blockId}|${item.id}`}
                 className={`${ops.selected.has(item.id) ? 'row-selected ' : ''}${ops.dragOverId === item.id ? 'drag-over' : ''}`}
                 {...ops.dragProps(item.id)}
               >
-                <td className="nt-gutter" style={{ textAlign: 'center', fontFamily: 'var(--rp-font-num)', fontWeight: 700, color: '#334155' }}>
-                  <RowGutter ops={ops} id={item.id} isEditing={isEditing}
-                    onOpenMenu={(rect) => setMenu({ rowId: item.id, index: idx, rect })} />
-                  <EditableCell value={item.item} row={idx} col={0} isEditing={isEditing} placeholder="Ítem"
-                    onCommit={(v) => handleItemChange(item.id, { item: v })} />
-                </td>
-                <td style={{ color: '#1e293b', fontWeight: 500 }}>
+                <CodeCell ops={ops} id={item.id} index={idx} isEditing={isEditing} value={item.item}
+                  onOpenMenu={(rect) => setMenu({ rowId: item.id, index: idx, rect })}
+                  onCommit={(v) => handleItemChange(item.id, { item: v })} />
+                <td className="nt-main">
                   <EditableCell value={item.description} row={idx} col={1} isEditing={isEditing} multiline
                     placeholder="Material o ensayo…" onCommit={(v) => handleItemChange(item.id, { description: v })} />
                 </td>
-                <td style={{ color: '#475569', fontFamily: 'var(--rp-font-num)', fontSize: '7pt' }}>
+                <td className="nt-soft" style={{ fontFamily: 'var(--rp-font-num)' }}>
                   <EditableCell value={item.specification} row={idx} col={2} isEditing={isEditing} multiline
                     placeholder="Especificación / norma…" onCommit={(v) => handleItemChange(item.id, { specification: v })} />
                 </td>
@@ -223,7 +243,7 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
                     row={idx} col={3} caption="Estado / Dictamen"
                     onChange={(v) => handleItemChange(item.id, { resultOrStatus: v })} />
                 </td>
-                <td style={{ color: '#475569', fontSize: '7pt' }}>
+                <td className="nt-soft">
                   <EditableCell value={item.notes || ''} row={idx} col={4} isEditing={isEditing} multiline
                     emptyText="-" placeholder="Observaciones…" onCommit={(v) => handleItemChange(item.id, { notes: v })} />
                 </td>

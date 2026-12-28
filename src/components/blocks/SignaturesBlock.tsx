@@ -64,7 +64,7 @@ export const SignaturesBlock: React.FC<SignaturesBlockProps> = ({
   onStartEditing,
 }) => {
   const currentItems: SignatureItem[] =
-    items && items.length > 0 ? items : DEFAULT_SIGNATURE_ITEMS;
+    items ?? DEFAULT_SIGNATURE_ITEMS;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ rowId: string; index: number; rect: DOMRect } | null>(null);
@@ -94,10 +94,10 @@ export const SignaturesBlock: React.FC<SignaturesBlockProps> = ({
       ? 'grid-cols-2'
       : currentItems.length === 3
       ? 'grid-cols-3'
-      : 'grid-cols-2 sm:grid-cols-4';
+      : currentItems.length <= 4 || currentItems.length > 6 ? 'grid-cols-4' : 'grid-cols-3';
 
   return (
-    <div ref={rootRef} className="signatures-block relative px-5 py-2">
+    <div ref={rootRef} className="nt-root signatures-block relative px-5 py-2">
       <SectionHeaderBanner
         numberIndex={numberIndex}
         title={title}
@@ -112,10 +112,10 @@ export const SignaturesBlock: React.FC<SignaturesBlockProps> = ({
         <>
           <EditDock slot="options">
             <DockButton variant="primary" onClick={() => ops.addRow(currentItems.length - 1)}>
-              <Plus /> Agregar Firmante
+              <Plus /> Agregar firmante
             </DockButton>
             <DockButton onClick={() => onUpdateItems?.(DEFAULT_SIGNATURE_ITEMS)}>
-              <Users /> Restablecer por Defecto
+              <Users /> Restablecer
             </DockButton>
           </EditDock>
           <TableHint />
@@ -124,10 +124,7 @@ export const SignaturesBlock: React.FC<SignaturesBlockProps> = ({
       )}
 
       {isEditing ? (
-        <div
-          className="nt-wrap rp-table mt-2"
-          onClick={() => { if (!isEditing) onStartEditing?.(); }}
-        >
+        <div className="nt-wrap rp-table">
           <table className="nt-tbl nt-editing">
             <colgroup>
               <col style={{ width: '6%' }} />
@@ -203,11 +200,7 @@ export const SignaturesBlock: React.FC<SignaturesBlockProps> = ({
           </table>
         </div>
       ) : (
-        <div
-          className={`grid gap-4 ${colsClass} pt-2`}
-          onClick={() => onStartEditing?.()}
-          style={onStartEditing ? { cursor: 'pointer' } : undefined}
-        >
+        <div className={`grid gap-4 ${colsClass} pt-2`}>
           {currentItems.map((signer) => (
             <div key={signer.id} className="flex flex-col items-center text-center p-2">
               <div className="w-full flex flex-col items-center mb-1.5">

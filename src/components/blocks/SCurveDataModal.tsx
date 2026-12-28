@@ -72,7 +72,7 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
   const loadFile = (file: File) => {
     setFileMsg(null);
     if (/\.(xlsx|xlsm|xls|ods)$/i.test(file.name)) {
-      setFileMsg('Los archivos de Excel no se leen directo. En Excel selecciona las columnas de fecha y avance, cópialas (Ctrl+C) y pégalas aquí; o usa la Guía para IA.');
+      setFileMsg('Los archivos de Excel no se leen directo. En Excel seleccioná las columnas de fecha y avance, copialas (Ctrl+C) y pegalas aquí; o usá la Guía para IA.');
       return;
     }
     const reader = new FileReader();
@@ -96,7 +96,7 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
 
   const copyPrompt = async () => {
     try { await navigator.clipboard.writeText(SCURVE_AI_PROMPT); setCopied(true); setTimeout(() => setCopied(false), 2500); }
-    catch { setFileMsg('No pude copiar automáticamente: selecciona el texto de la guía y cópialo a mano.'); }
+    catch { setFileMsg('No pude copiar automáticamente: seleccioná el texto de la guía y copialo a mano.'); }
   };
 
   const layoutLabel = parsed?.layout === 'long' ? 'Formato largo (serie · fecha · valor)' : parsed?.layout === 'wide' ? 'Columnas de fecha y valor' : '';
@@ -133,8 +133,8 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
             >
               {fileName ? <FileText className="csvi-drop-ic" /> : <Upload className="csvi-drop-ic" />}
               <div>
-                <b>{fileName ?? 'Arrastra un archivo .csv o .txt'}</b>
-                <span>{fileName ? 'clic para cambiarlo' : 'o haz clic para elegirlo — o pega la tabla abajo'}</span>
+                <b>{fileName ?? 'Arrastrá un archivo .csv o .txt'}</b>
+                <span>{fileName ? 'clic para cambiarlo' : 'o hacé clic para elegirlo — o pegá la tabla abajo'}</span>
               </div>
               <input type="file" accept=".csv,.txt,.tsv,.xlsx,.xls,text/csv,text/plain" style={{ display: 'none' }}
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) loadFile(f); e.target.value = ''; }} />
@@ -143,7 +143,7 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
 
             <textarea
               className="csvi-paste scdm-text"
-              placeholder={'Pega aquí las celdas copiadas de Excel o Google Sheets, por ejemplo:\n\nCierre semanal\tAvance acumulado\t\tAvance real: fecha\tAvance real\n02/06/2025\t0%\t\t02/06/2025\t0%\n…'}
+              placeholder={'Pegá aquí las celdas copiadas de Excel o Google Sheets, por ejemplo:\n\nCierre semanal\tAvance acumulado\t\tAvance real: fecha\tAvance real\n02/06/2025\t0%\t\t02/06/2025\t0%\n…'}
               value={text}
               onChange={(e) => { setText(e.target.value); setFileName(null); }}
               spellCheck={false}
@@ -200,14 +200,14 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
         ) : (
           <div className="csvi-body scdm-guide">
             <div className="csvi-hint">
-              ¿Tu planilla tiene otro formato o muchas columnas? Pásasela a una IA con estas instrucciones y te devolverá un CSV listo para pegar.
+              ¿Tu planilla tiene otro formato o muchas columnas? Pasásela a una IA con estas instrucciones y te devolverá un CSV listo para pegar.
               Funciona con ChatGPT, Claude, Gemini u otras.
             </div>
             <ol className="scdm-steps">
-              <li><b>Copia las instrucciones</b> con el botón de abajo.</li>
-              <li>Pégalas en la IA y <b>adjunta tu planilla</b> (o pega sus celdas al final del mensaje).</li>
-              <li>La IA responde con un bloque de texto. <b>Cópialo</b>, vuelve a la pestaña <i>Pegar o cargar datos</i> y pégalo.</li>
-              <li>Revisa la vista previa (puntos y fechas) y pulsa <b>Usar estos datos</b>.</li>
+              <li><b>Copiá las instrucciones</b> con el botón de abajo.</li>
+              <li>Pegalas en la IA y <b>adjuntá tu planilla</b> (o pegá sus celdas al final del mensaje).</li>
+              <li>La IA responde con un bloque de texto. <b>Copialo</b>, volvé a la pestaña <i>Pegar o cargar datos</i> y pegalo.</li>
+              <li>Revisá la vista previa (puntos y fechas) y pulsá <b>Usar estos datos</b>.</li>
             </ol>
             <div className="scdm-row">
               <button type="button" className="csvi-primary" onClick={copyPrompt}>{copied ? <Check /> : <Copy />} {copied ? 'Copiado' : 'Copiar instrucciones para la IA'}</button>
@@ -219,7 +219,7 @@ export const SCurveDataModal: React.FC<Props> = ({ planned, actual, onApply, onC
             <div className="scdm-sub">Si la IA no logra armarlo</div>
             <p className="scdm-p">
               Las instrucciones le piden que <b>no invente datos</b> y que te diga qué falta (por ejemplo, cuál columna es la fecha del real).
-              Respóndele esa pregunta y vuelve a pedirle el CSV. Mientras tanto también puedes pegar directo las columnas de Excel: la
+              Respondele esa pregunta y volvé a pedirle el CSV. Mientras tanto también podés pegar directo las columnas de Excel: la
               aplicación reconoce fechas y valores sola.
             </p>
           </div>

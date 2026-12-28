@@ -22,8 +22,9 @@ import './notion-table.css';
 
 export const newRowId = (prefix = 'row') => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
+/** Número con decimales fijos y coma ("12,5"), como en todo el informe. Se vuelve a leer con parseNum. */
 export const fmtNum = (n?: number | null, decimals = 1) =>
-  n == null || isNaN(n) ? '' : Number(n).toFixed(decimals);
+  n == null || isNaN(n) ? '' : Number(n).toFixed(decimals).replace('.', ',');
 
 export const parseNum = (t?: string | null): number | undefined => {
   const s = String(t ?? '').replace(/%/g, '').replace(/\s/g, '').replace(',', '.').trim();
@@ -687,9 +688,30 @@ export const NumCell: React.FC<{
 };
 
 /**
- * Herramientas de fila para tablas SIN columna N.º (mantienen su estética).
- * Se ubican fuera del borde izquierdo de la primera celda, que debe llevar la clase "nt-gutter".
- * Clic en ⋮⋮ selecciona la fila (Shift extiende, Ctrl/Cmd suma); arrastrarlo la mueve.
+ * Primera columna con código propio (Ítem, Cód.) en vez del número: se selecciona igual que
+ * la columna N.º (clic en la celda), y el código se edita haciendo clic sobre su texto.
+ */
+export const CodeCell: React.FC<{
+  ops: RowOps<any>;
+  id: string;
+  index: number;
+  isEditing: boolean;
+  onOpenMenu: (rect: DOMRect) => void;
+  value: string;
+  placeholder?: string;
+  onCommit: (value: string) => void;
+}> = ({ value, placeholder = 'Ítem', onCommit, ...rest }) => (
+  <NumCell {...rest} className="nt-cell-code"
+    label={(
+      <span onClick={(e) => rest.isEditing && e.stopPropagation()}>
+        <EditableCell value={value} row={rest.index} col={0} isEditing={rest.isEditing} placeholder={placeholder} className="nt-nowrap" onCommit={onCommit} />
+      </span>
+    )} />
+);
+
+/**
+ * Herramientas para elementos que NO son filas de tabla (campos e indicadores del contrato).
+ * Clic en ⋮⋮ selecciona (Shift extiende, Ctrl/Cmd suma); arrastrarlo mueve.
  */
 export const RowGutter: React.FC<{
   ops: RowOps<any>;
@@ -814,14 +836,14 @@ export const BulkBar: React.FC<{ ops: RowOps<any>; noun?: [string, string]; masc
   );
 };
 
-/** Ayuda de teclado estándar para el panel flotante. */
-export const TableHint: React.FC<{ gutter?: boolean; sortable?: boolean }> = ({ gutter, sortable }) => (
+/** Ayuda de teclado estándar para el panel flotante (la misma en todas las tablas). */
+export const TableHint: React.FC<{ sortable?: boolean; first?: string }> = ({ sortable, first = 'N.º' }) => (
   <EditDock slot="hint">
     <span>Clic o Tab seleccionan todo el texto</span>
     <span>Enter / ↑↓ cambian de fila</span>
-    <span><kbd>⋮⋮</kbd> {gutter ? 'clic selecciona · arrastrar mueve' : 'arrastra'}</span>
+    <span>Clic en la columna {first} selecciona · Shift extiende</span>
+    <span><kbd>⋮⋮</kbd> arrastra</span>
     <span><kbd>···</kbd> acciones de fila</span>
-    {!gutter && <span>Clic en N.º selecciona · Shift extiende</span>}
     {sortable && <span>Clic en un título ordena (otra vez invierte)</span>}
   </EditDock>
 );

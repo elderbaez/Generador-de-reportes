@@ -4,7 +4,7 @@ import { resolveVars, getReportData, currentVars } from '../utils/fields';
 import { TABLE_OPTS_RE, TableOpts, DEFAULT_OPTS, parseTableOpts, layoutSpans, alignAttr } from '../utils/mdTable';
 import { MathFormula } from './MathText';
 import { MermaidDiagram } from './Mermaid';
-import { splitMdChunks, trackDisplay, type MathMode } from '../utils/mdChunks';
+import { splitMdChunks, trackDisplay, type MathMode, type MdChunk } from '../utils/mdChunks';
 import './rich-text.css';
 
 /**
@@ -352,6 +352,40 @@ function parseList(lines: string[]): Extract<Block, { t: 'list' }> {
   return list;
 }
 
+/** Claves para medir por separado la cabecera y cada fila (tablas que se reparten entre hojas). */
+interface TableMeasure { head?: string; body: (string | undefined)[]; /** Empieza con la cabecera repetida */ lead?: boolean }
+
+function renderTable(b: Extract<Block, { t: 'table' }>, key: string, measure?: TableMeasure): React.ReactNode {
+  // Celdas combinadas ("<" y "^") y opciones: ver utils/mdTable
+  const W = Math.max(b.head.length, ...b.rows.map((r) => r.length));
+  const fill = (r: string[]) => Array.from({ length: W }, (_, k) => r[k] ?? '');
+  const all = [fill(b.head), ...b.rows.map(fill)];
+  const headRows = b.opts.header ? all.slice(0, 1) : [];
+  const bodyRows = b.opts.header ? all.slice(1) : all;
+  const cellsOf = (grid: string[][], Tag: 'th' | 'td', base: number) =>
+    layoutSpans(grid).map((row, ri) => (
+      <tr key={base + ri} data-text-chunk={Tag === 'td' ? measure?.body[ri] : undefined}>
+        {row.map((cell, k) => cell && (
+          <Tag key={k} colSpan={cell.colSpan > 1 ? cell.colSpan : undefined} rowSpan={cell.rowSpan > 1 ? cell.rowSpan : undefined}
+            style={{ textAlign: b.align[k] ?? undefined }}>
+            {renderInline(parseInline(cell.text))}
+          </Tag>
+        ))}
+      </tr>
+    ));
+  return (
+    // Misma estética que las tablas de los demás módulos (nt-wrap / nt-tbl, ver notion-table.css)
+    <div key={key} className="rp-md-table-wrap nt-wrap rp-table" data-chunk-lead={measure?.lead ? '1' : undefined}>
+      <table className={`rp-md-table nt-tbl${b.opts.alt ? ' rp-md-alt' : ''}${b.opts.header ? '' : ' is-nohead'}`}
+        data-align={alignAttr(Array.from({ length: W }, (_, k) => b.align[k] ?? null))}
+        data-noheader={b.opts.header ? undefined : '1'} data-alt={b.opts.alt ? '1' : undefined}>
+        {headRows.length > 0 && <thead data-text-chunk={measure?.head}>{cellsOf(headRows, 'th', 0)}</thead>}
+        <tbody>{cellsOf(bodyRows, 'td', 1)}</tbody>
+      </table>
+    </div>
+  );
+}
+
 function renderBlocks(blocks: Block[], keyBase = ''): React.ReactNode[] {
   return blocks.map((b, i) => {
     const key = keyBase + i;
@@ -382,36 +416,8 @@ function renderBlocks(blocks: Block[], keyBase = ''): React.ReactNode[] {
           ? <ol key={key} className="rp-md-ol" start={b.start}>{items}</ol>
           : <ul key={key} className="rp-md-ul">{items}</ul>;
       }
-      case 'table': {
-        // Celdas combinadas ("<" y "^") y opciones: ver utils/mdTable
-        const W = Math.max(b.head.length, ...b.rows.map((r) => r.length));
-        const fill = (r: string[]) => Array.from({ length: W }, (_, k) => r[k] ?? '');
-        const all = [fill(b.head), ...b.rows.map(fill)];
-        const headRows = b.opts.header ? all.slice(0, 1) : [];
-        const bodyRows = b.opts.header ? all.slice(1) : all;
-        const cellsOf = (grid: string[][], Tag: 'th' | 'td', base: number) =>
-          layoutSpans(grid).map((row, ri) => (
-            <tr key={base + ri}>
-              {row.map((cell, k) => cell && (
-                <Tag key={k} colSpan={cell.colSpan > 1 ? cell.colSpan : undefined} rowSpan={cell.rowSpan > 1 ? cell.rowSpan : undefined}
-                  style={{ textAlign: b.align[k] ?? undefined }}>
-                  {renderInline(parseInline(cell.text))}
-                </Tag>
-              ))}
-            </tr>
-          ));
-        return (
-          // Misma estética que las tablas de los demás módulos (nt-wrap / nt-tbl, ver notion-table.css)
-          <div key={key} className="rp-md-table-wrap nt-wrap rp-table">
-            <table className={`rp-md-table nt-tbl${b.opts.alt ? ' rp-md-alt' : ''}${b.opts.header ? '' : ' is-nohead'}`}
-              data-align={alignAttr(Array.from({ length: W }, (_, k) => b.align[k] ?? null))}
-              data-noheader={b.opts.header ? undefined : '1'} data-alt={b.opts.alt ? '1' : undefined}>
-              {headRows.length > 0 && <thead>{cellsOf(headRows, 'th', 0)}</thead>}
-              <tbody>{cellsOf(bodyRows, 'td', 1)}</tbody>
-            </table>
-          </div>
-        );
-      }
+      case 'table':
+        return renderTable(b, key);
     }
   });
 }
@@ -430,17 +436,35 @@ export const ChunkedRichText: React.FC<{ text: string; measureId?: string; from?
   text, measureId, from = 0, to, className,
 }) => {
   const chunks = splitMdChunks(text || '').slice(from, to);
-  return (
-    <div className={`rp-md-chunks${className ? ' ' + className : ''}`}>
-      {chunks.map((c, k) => (
-        <div
-          key={k + c.key}
-          className={`rp-md rp-md-chunk is-${c.kind}`}
-          data-text-chunk={measureId ? `${measureId}|${c.key}` : undefined}
-        >
+  const idOf = (c: MdChunk) => (measureId ? `${measureId}|${c.key}` : undefined);
+  const out: React.ReactNode[] = [];
+  for (let k = 0; k < chunks.length; ) {
+    const c = chunks[k];
+    if (!c.table) {
+      out.push(
+        <div key={k + c.key} className={`rp-md rp-md-chunk is-${c.kind}`} data-text-chunk={idOf(c)}>
           {renderBlocks(parseBlocks(c.src))}
-        </div>
-      ))}
-    </div>
-  );
+        </div>,
+      );
+      k++;
+      continue;
+    }
+    // Tabla larga: las filas seguidas van en una sola tabla; en una hoja de continuación se repite la cabecera
+    const run = [c];
+    k++;
+    while (k < chunks.length && chunks[k].table?.role === 'row') run.push(chunks[k++]);
+    const { opts, head, sep, noHead } = c.table;
+    const hasHead = c.table.role === 'head';
+    const rows = run.slice(hasHead || noHead ? 1 : 0);
+    const first = !hasHead && noHead ? c.src : head;
+    const src = [opts, first, sep, ...rows.map((r) => r.src)].filter(Boolean).join('\n');
+    const table = parseBlocks(src).find((b): b is Extract<Block, { t: 'table' }> => b.t === 'table');
+    const body = (noHead ? run : rows).map(idOf);
+    out.push(
+      <div key={k + c.key} className="rp-md rp-md-chunk is-block">
+        {table && renderTable(table, 't', { head: hasHead && !noHead ? idOf(c) : undefined, body, lead: !hasHead && !noHead })}
+      </div>,
+    );
+  }
+  return <div className={`rp-md-chunks${className ? ' ' + className : ''}`}>{out}</div>;
 };

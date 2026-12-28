@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PhotoItem } from '../../types';
-import { SectionHeaderBanner } from '../SectionHeaderBanner';
+import { ContinuationTitle, SectionHeaderBanner } from '../SectionHeaderBanner';
 import { PhotoCardItem } from './PhotoCardItem';
 
 interface PhotosBlockProps {
@@ -134,17 +134,8 @@ export const PhotosBlock: React.FC<PhotosBlockProps> = ({
   return (
     <section className="photos-block-container px-5 py-2 shrink-0 select-none break-inside-avoid">
       {continuation ? (
-        // Hojas siguientes: título menor (desactivable). Su alto es fijo (5,2 mm) para que el paginador acierte.
-        showContinuationTitle && (
-          <div
-            className="flex items-center gap-1.5 text-[7pt] font-bold uppercase tracking-wider text-slate-500"
-            style={{ height: '3.6mm', marginBottom: '1.6mm' }}
-          >
-            <span className="h-px flex-1 bg-slate-200" />
-            <span>{title.replace(/^\d+[\.\-\)]\s*/, '')} · continuación</span>
-            <span className="h-px flex-1 bg-slate-200" />
-          </div>
-        )
+        // Hojas siguientes: título menor (desactivable)
+        showContinuationTitle && <ContinuationTitle title={title} />
       ) : (
         <SectionHeaderBanner
           numberIndex={numberIndex}
@@ -159,7 +150,7 @@ export const PhotosBlock: React.FC<PhotosBlockProps> = ({
 
       {photos.length === 0 ? (
         <div className="border border-dashed border-slate-300 rounded-lg p-6 text-center text-slate-400 text-[8pt] italic bg-slate-50/50">
-          No se han adjuntado fotografías para esta sección. Sube imágenes o pega desde el portapapeles (Ctrl+V).
+          No se han adjuntado fotografías para esta sección. Subí imágenes o pegá desde el portapapeles (Ctrl+V).
         </div>
       ) : (
         <div className="flex flex-wrap justify-center gap-3">

@@ -1,8 +1,9 @@
-import { TABLE_OPTS_RE } from './mdTable';
+import { MERGE_UP, TABLE_OPTS_RE, parseTableOpts } from './mdTable';
 /**
  * Corta un texto Markdown en "trozos" que se pueden repartir entre hojas sin
  * romper el formato: cada renglón de un párrafo, cada ítem de una lista, y los
- * títulos, citas, tablas, código y líneas enteros.
+ * títulos, citas, código y líneas enteros. Las tablas de más de 4 filas se cortan
+ * por filas (la cabecera se repite en cada hoja).
  *
  * Unir los trozos con su separador (`sep`) devuelve un texto que se ve igual al
  * original. El tipo (`kind`) dice qué espacio va antes del trozo:
@@ -10,18 +11,23 @@ import { TABLE_OPTS_RE } from './mdTable';
  *   item     ítem que sigue en la misma lista (sin espacio)
  *   block    párrafo, lista, tabla… nuevos (espacio de párrafo)
  *   heading  título (un poco más de espacio)
+ *   row      fila que sigue en la misma tabla (sin espacio)
  */
 
-export type MdChunkKind = 'line' | 'item' | 'block' | 'heading';
+export type MdChunkKind = 'line' | 'item' | 'block' | 'heading' | 'row';
 export interface MdChunk {
   src: string;
   kind: MdChunkKind;
   /** Clave estable para medir el alto del trozo (cambia si cambia el texto). */
   key: string;
+  /** Trozo de una tabla larga: la cabecera (role 'head') o una fila. */
+  table?: { role: 'head' | 'row'; opts: string; head: string; sep: string; noHead: boolean };
+  /** No cortar justo después (fila unida a la de abajo, rótulo de tabla). */
+  keep?: boolean;
 }
 
 /** Espacio antes de cada tipo de trozo, en mm (texto de 8pt: 1em ≈ 2,82 mm). */
-export const CHUNK_GAP_MM: Record<MdChunkKind, number> = { line: 0, item: 0, block: 1.55, heading: 3.1 };
+export const CHUNK_GAP_MM: Record<MdChunkKind, number> = { line: 0, item: 0, block: 1.55, heading: 3.1, row: 0 };
 
 const RE_FENCE = /^\s*(```+|~~~+)/;
 const RE_HEAD = /^\s{0,3}#{1,6}\s+/;
@@ -59,8 +65,8 @@ export const trackDisplay = (l: string, mode: MathMode): MathMode => {
 
 export function splitMdChunks(md: string): MdChunk[] {
   const lines = (md || '').replace(/\r\n?/g, '\n').split('\n');
-  const raw: { src: string; kind: MdChunkKind }[] = [];
-  const push = (src: string, kind: MdChunkKind) => raw.push({ src, kind: raw.length ? kind : 'block' });
+  const raw: Omit<MdChunk, 'key'>[] = [];
+  const push = (src: string, kind: MdChunkKind, extra?: Partial<MdChunk>) => raw.push({ src, kind: raw.length ? kind : 'block', ...extra });
   let i = 0;
   while (i < lines.length) {
     const l = lines[i];
@@ -90,7 +96,14 @@ export function splitMdChunks(md: string): MdChunk[] {
       const t = withOpts ? [l, lines[i + 1], lines[i + 2]] : [l, lines[i + 1]];
       i += withOpts ? 3 : 2;
       while (i < lines.length && lines[i].trim() && lines[i].includes('|')) t.push(lines[i++]);
-      push(t.join('\n'), 'block');
+      const opts = withOpts ? t[0] : '';
+      const [head, sep, ...rows] = withOpts ? t.slice(1) : t;
+      if (rows.length <= 4) { push(t.join('\n'), 'block'); continue; }
+      const noHead = !!opts && parseTableOpts(opts)?.header === false;
+      const base = { opts, head, sep, noHead };
+      const joined = (k: number) => !!rows[k] && rows[k].split(/(?<!\\)\|/).some((c) => c.trim() === MERGE_UP);
+      push((withOpts ? t.slice(0, 3) : t.slice(0, 2)).join('\n'), 'block', { table: { role: 'head', ...base }, keep: true });
+      rows.forEach((r, k) => push(r, 'row', { table: { role: 'row', ...base }, keep: joined(k + 1) }));
       continue;
     }
 
@@ -139,16 +152,17 @@ export function splitMdChunks(md: string): MdChunk[] {
       first = false;
     }
   }
-  return raw.map((c) => ({ ...c, key: hash(c.kind + '|' + c.src) }));
+  return raw.map((c) => ({ ...c, key: hash(c.kind + '|' + (c.table?.role === 'row' ? c.table.head + '|' : '') + c.src) }));
 }
 
 /** Vuelve a unir un tramo de trozos en Markdown. */
 export const joinMdChunks = (chunks: MdChunk[]) =>
-  chunks.map((c, k) => (k === 0 ? '' : c.kind === 'line' || c.kind === 'item' ? '\n' : '\n\n') + c.src).join('');
+  chunks.map((c, k) => (k === 0 ? '' : c.kind === 'line' || c.kind === 'item' || c.kind === 'row' ? '\n' : '\n\n') + c.src).join('');
 
 /** Alto estimado de un trozo (mm), mientras no se haya medido. */
 export function estimateChunkMm(c: MdChunk): number {
   if (c.kind === 'heading') return 4.5;
+  if (c.table) return 6;
   {
     const ls = c.src.split('\n').filter((l) => !TABLE_OPTS_RE.test(l));
     if (c.src.includes('|') && ls.length > 1 && RE_TSEP.test(ls[1] || '')) return ls.length * 5;

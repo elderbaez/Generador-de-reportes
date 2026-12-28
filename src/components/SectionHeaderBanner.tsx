@@ -10,7 +10,22 @@ interface SectionHeaderBannerProps {
   onUpdateTitle?: (title: string) => void;
   onToggleShowTitle?: () => void;
   onStartEditing?: () => void;
+  /** Esta hoja sigue un bloque que empezó en otra: título menor "· continuación" */
+  continuation?: boolean;
+  showContinuation?: boolean;
 }
+
+/** Título menor de las hojas siguientes. Alto fijo (5,2 mm): el paginador cuenta con él. */
+export const ContinuationTitle: React.FC<{ title: string }> = ({ title }) => (
+  <div
+    className="rp-title-cont flex items-center gap-1.5 text-[7pt] font-bold uppercase tracking-wider text-slate-500"
+    style={{ height: '3.6mm', marginBottom: '1.6mm' }}
+  >
+    <span className="h-px flex-1 bg-slate-200" />
+    <span>{title.replace(/^\d+[.\-)]\s*/, '')} · continuación</span>
+    <span className="h-px flex-1 bg-slate-200" />
+  </div>
+);
 
 export const SectionHeaderBanner: React.FC<SectionHeaderBannerProps> = ({
   numberIndex,
@@ -20,10 +35,15 @@ export const SectionHeaderBanner: React.FC<SectionHeaderBannerProps> = ({
   showTitle = true,
   onUpdateTitle,
   onToggleShowTitle,
-  onStartEditing,
+  continuation = false,
+  showContinuation = true,
 }) => {
   // Strip any hardcoded numeric prefix (e.g. "1. ", "4. ") so the dynamic numberIndex is used cleanly
   const cleanTitle = title.replace(/^\d+[\.\-\)]\s*/, '').trim();
+
+  if (continuation) {
+    return showTitle && showContinuation ? <ContinuationTitle title={cleanTitle || title} /> : null;
+  }
 
   // Título oculto: no ocupa lugar ni siquiera editando, para que la hoja se vea
   // exactamente como quedará. Se vuelve a mostrar desde el panel flotante (botón "Título").
