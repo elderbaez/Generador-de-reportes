@@ -693,6 +693,10 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
             kpiVariant={block.kpiVariant ?? 'cards'}
             chartHeightMm={block.scurveChartHeightMm}
             data={block.scurveData}
+            mode={block.scurveMode}
+            planned={block.scurvePlanned}
+            actual={block.scurveActual}
+            tableStep={block.scurveTableStep}
             isEditing={inlineEditingBlockId === block.id}
             onUpdateTitle={(t) => onUpdateBlockConfig?.(block.id, { title: t })}
             onToggleShowTitle={() =>
@@ -703,6 +707,9 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
             onChangeKpiVariant={(v) => onUpdateBlockConfig?.(block.id, { kpiVariant: v })}
             onChangeChartHeight={(mm) => onUpdateBlockConfig?.(block.id, { scurveChartHeightMm: mm })}
             onUpdateData={(data) => onUpdateBlockConfig?.(block.id, { scurveData: data })}
+            onChangeMode={(m) => onUpdateBlockConfig?.(block.id, { scurveMode: m })}
+            onUpdateSeries={(p, a) => onUpdateBlockConfig?.(block.id, { scurvePlanned: p, scurveActual: a })}
+            onChangeTableStep={(st) => onUpdateBlockConfig?.(block.id, { scurveTableStep: st })}
             onStartEditing={() => onSetInlineEditingBlockId(block.id)}
           />
         );

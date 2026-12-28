@@ -201,6 +201,15 @@ export interface SCurvePeriodItem {
   actualCumulative?: number;
 }
 
+/** Punto de una serie de la Curva S por fechas: valor ACUMULADO (0–100 %) en una fecha. */
+export interface SCurvePoint {
+  id: string;
+  /** Fecha real del punto (aaaa-mm-dd) */
+  date: string;
+  /** Avance acumulado, en % (0–100) */
+  value: number;
+}
+
 export type WeatherCondition = 'soleado' | 'parcial' | 'nublado' | 'lluvia_debil' | 'lluvia_fuerte' | 'tormenta';
 
 export interface DayTurnWeather {
@@ -422,6 +431,13 @@ export interface BlockConfig {
   /** Observaciones, estilo cita: autor o fuente ("Fiscalización", "Acta Nº 12"). */
   obsAttribution?: string;
   scurveData?: SCurvePeriodItem[];
+  /** Curva S: 'periods' (meses o períodos con el mismo eje, por defecto) o 'series' (dos series con fechas propias) */
+  scurveMode?: 'periods' | 'series';
+  /** Modo 'series': programado y real, cada uno con sus fechas */
+  scurvePlanned?: SCurvePoint[];
+  scurveActual?: SCurvePoint[];
+  /** Modo 'series': cada cuánto se resume la tabla (por defecto trimestral) */
+  scurveTableStep?: 'week' | 'month' | 'quarter' | 'all';
   rubricsItems?: RubricItem[];
   /** Rubros (y grupos) en 0 %: no se muestran en la hoja; editando se ven atenuados */
   hideZeroRubrics?: boolean;

@@ -1,6 +1,10 @@
 import { chartWidthMm } from '../../utils/pageSetup';
-import React, { useLayoutEffect, useRef, useState } from 'react';
-import { SCurvePeriodItem } from '../../types';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { SCurvePeriodItem, SCurvePoint } from '../../types';
+import { SCurveDataModal } from './SCurveDataModal';
+import {
+  cutDate, fmtDate, fmtDateShort, sortPoints, summaryRows, thinLabels, timeTicks, toDays, valueAt, type TableStep,
+} from '../../utils/scurve';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
 import { EditDock, DockButton, DockGroup, DockSegmented, DockSlider, DockCheck } from '../EditDock';
 import {
@@ -8,7 +12,7 @@ import {
   newRowId, fmtNum,
 } from '@/src/components/table/NotionTable';
 import {
-  Plus, TrendingUp, TrendingDown, FileSpreadsheet, Target, Activity, Minus, Eraser,
+  Plus, TrendingUp, TrendingDown, FileSpreadsheet, Target, Activity, Minus, Eraser, ClipboardPaste, Sparkles,
 } from 'lucide-react';
 import { CsvImportButton } from '@/src/components/table/CsvImport';
 import { CsvField, csvNumber } from '../../utils/csv';
@@ -43,6 +47,11 @@ interface SCurveBlockProps {
   numberIndex?: number | null;
   showTitle?: boolean;
   data?: SCurvePeriodItem[];
+  /** 'periods' (por defecto): meses con un mismo eje. 'series': programado y real con fechas propias. */
+  mode?: 'periods' | 'series';
+  planned?: SCurvePoint[];
+  actual?: SCurvePoint[];
+  tableStep?: TableStep;
   showIndicators?: boolean;
   showTable?: boolean;
   kpiVariant?: SCurveKpiVariant;
@@ -56,6 +65,9 @@ interface SCurveBlockProps {
   onChangeKpiVariant?: (variant: SCurveKpiVariant) => void;
   onChangeChartHeight?: (mm: number) => void;
   onUpdateData?: (data: SCurvePeriodItem[]) => void;
+  onChangeMode?: (mode: 'periods' | 'series') => void;
+  onUpdateSeries?: (planned: SCurvePoint[], actual: SCurvePoint[]) => void;
+  onChangeTableStep?: (step: TableStep) => void;
   onStartEditing?: () => void;
 }
 
@@ -176,6 +188,7 @@ const SCB_CSS = `
 .scb-plot{width:100%;height:auto;overflow:visible;user-select:none;display:block}
 .scb-ax-lbl{font-size:6.5pt;fill:#94a3b8;font-family:var(--rp-font-num);font-weight:600}
 .scb-x-lbl{font-size:6.5pt;fill:#475569;font-weight:500}
+.scb-cut-lbl{font-size:6.5pt;fill:var(--rp-real);font-weight:800;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
 
 /* Columnas calculadas de la tabla */
 .scb-root .nt-tbl tbody td.calc{font-family:var(--rp-font-num);font-weight:700;text-align:center}
@@ -185,6 +198,7 @@ const SCB_CSS = `
 .scb-root .nt-tbl tbody td.pct.plan{color:var(--rp-primary)}
 .scb-root .nt-tbl tbody td.pct.real{color:#047857}
 .scb-root .nt-tbl tbody td.per{font-weight:700;color:#1e293b}
+.scb-cut-chip{margin-left:6px;font-size:7pt;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--rp-real);background:color-mix(in srgb,var(--rp-real) 12%,#fff);border-radius:4px;padding:1px 5px}
 .scb-dv-pos{color:#047857}.scb-dv-neg{color:#e11d48}.scb-muted{color:#cbd5e1;font-weight:500}
 
 @media print{
@@ -233,6 +247,8 @@ interface KpiMetrics {
   recorded: number;
   total: number;
   hasData: boolean;
+  /** 'períodos' (meses) o 'puntos' (series por fechas) */
+  unit: string;
 }
 
 const KpiPanel: React.FC<{ variant: SCurveKpiVariant; m: KpiMetrics }> = ({ variant, m }) => {
@@ -256,7 +272,7 @@ const KpiPanel: React.FC<{ variant: SCurveKpiVariant; m: KpiMetrics }> = ({ vari
         <div className="scb-strip-cell">
           <div>
             <div className="scb-ks-lbl">Real ejecutado</div>
-            <div className="scb-ks-sub">{m.recorded} de {m.total} períodos</div>
+            <div className="scb-ks-sub">{m.recorded} de {m.total} {m.unit}</div>
           </div>
           <div className="scb-ks-val real">{f(m.real)}<small>%</small></div>
           <span className="scb-ks-line" style={{ width: pct(m.real), background: 'var(--rp-real)' }} />
@@ -300,7 +316,7 @@ const KpiPanel: React.FC<{ variant: SCurveKpiVariant; m: KpiMetrics }> = ({ vari
         <div className="scb-ring-list">
           <div className="scb-kr-row"><span className="scb-kr-sw plan" />Avance programado<b>{f(m.plan)}%</b></div>
           <div className="scb-kr-row"><span className="scb-kr-sw real" />Avance real ejecutado<b>{f(m.real)}%</b></div>
-          <div className="scb-kr-note">Corte: {m.period || '—'} · {m.recorded} de {m.total} períodos con registro</div>
+          <div className="scb-kr-note">Corte: {m.period || '—'} · {m.recorded} de {m.total} {m.unit} con registro</div>
         </div>
         <div className={`scb-ring-dev ${m.devState}`}>
           <span className="scb-ks-lbl">Desvío de avance</span>
@@ -361,7 +377,7 @@ const KpiPanel: React.FC<{ variant: SCurveKpiVariant; m: KpiMetrics }> = ({ vari
           <div className="scb-kpi-bar-fill rp-bar-fill" style={{ width: pct(m.real) }} />
           {m.hasData && <span className="scb-kpi-bar-mark" style={{ left: pct(m.plan) }} />}
         </div>
-        <div className="scb-kpi-sub"><span>Períodos con registro</span><b>{m.recorded} de {m.total}</b></div>
+        <div className="scb-kpi-sub"><span>{m.unit === 'puntos' ? 'Puntos con registro' : 'Períodos con registro'}</span><b>{m.recorded} de {m.total}</b></div>
       </div>
       <div className={`scb-kpi ${m.devState}`}>
         <div className="scb-kpi-top">
@@ -391,6 +407,10 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
   numberIndex,
   showTitle = true,
   data,
+  mode = 'periods',
+  planned: plannedProp,
+  actual: actualProp,
+  tableStep = 'quarter',
   showIndicators = true,
   showTable = true,
   kpiVariant = 'cards',
@@ -403,9 +423,16 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
   onChangeKpiVariant,
   onChangeChartHeight,
   onUpdateData,
+  onChangeMode,
+  onUpdateSeries,
+  onChangeTableStep,
   onStartEditing,
 }) => {
   useScbStyles();
+  const isSeries = mode === 'series';
+  const planned = useMemo(() => sortPoints(plannedProp ?? []), [plannedProp]);
+  const actual = useMemo(() => sortPoints(actualProp ?? []), [actualProp]);
+  const [dataModal, setDataModal] = useState<null | 'datos' | 'guia'>(null);
 
   const periods = data ?? DEFAULT_SCURVE_PERIODS;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -428,22 +455,28 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
   /* ---- KPIs ---- */
   const recorded = periods.filter((p) => p.actualCumulative != null && !isNaN(p.actualCumulative));
   const latest = recorded[recorded.length - 1] || null;
-  const currentActualCum = latest?.actualCumulative ?? 0;
-  const correspondingPlannedCum = latest?.plannedCumulative ?? 0;
+  // Modo por fechas: el corte es el último dato real y el programado se lee (interpolado) en esa fecha
+  const cut = isSeries ? cutDate(actual) : null;
+  const sPlanAtCut = cut ? valueAt(planned, toDays(cut)) : null;
+  const sReal = actual.length ? actual[actual.length - 1].value : 0;
+  const currentActualCum = isSeries ? sReal : latest?.actualCumulative ?? 0;
+  const correspondingPlannedCum = isSeries ? sPlanAtCut ?? 0 : latest?.plannedCumulative ?? 0;
+  const hasLatest = isSeries ? !!cut : !!latest;
   const variance = currentActualCum - correspondingPlannedCum;
-  const devState: KpiMetrics['devState'] = !latest ? 'neutral' : Math.abs(variance) < 0.5 ? 'neutral' : variance > 0 ? 'pos' : 'neg';
+  const devState: KpiMetrics['devState'] = !hasLatest ? 'neutral' : Math.abs(variance) < 0.5 ? 'neutral' : variance > 0 ? 'pos' : 'neg';
   const metrics: KpiMetrics = {
     plan: correspondingPlannedCum,
     real: currentActualCum,
     variance,
     devState,
-    devLabel: !latest ? 'Sin datos' : devState === 'neutral' ? 'En línea' : devState === 'pos' ? 'Adelantado' : 'Atrasado',
+    devLabel: !hasLatest ? 'Sin datos' : devState === 'neutral' ? 'En línea' : devState === 'pos' ? 'Adelantado' : 'Atrasado',
     perfIndex: correspondingPlannedCum > 0 ? currentActualCum / correspondingPlannedCum : null,
     devWidth: Math.min(50, (Math.abs(variance) / 20) * 50), // escala ±20 p.p.
-    period: latest?.period ?? null,
-    recorded: recorded.length,
-    total: periods.length,
-    hasData: !!latest,
+    period: isSeries ? (cut ? fmtDate(cut) : null) : latest?.period ?? null,
+    recorded: isSeries ? actual.length : recorded.length,
+    total: isSeries ? planned.length : periods.length,
+    hasData: hasLatest,
+    unit: isSeries ? 'puntos' : 'períodos',
   };
 
   /* ---- Geometría del gráfico ---- */
@@ -464,6 +497,23 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
     ? `${plannedPathD} L ${plannedPoints[plannedPoints.length - 1].x} ${padT + cH} L ${plannedPoints[0].x} ${padT + cH} Z`
     : '';
   const gradientId = `scb-planned-fill-${blockId}`;
+
+  /* ---- Modo por fechas: eje de tiempo real y marcas sin encimarse ---- */
+  const CHAR_W = 4.1; // ancho aproximado de una letra de etiqueta, en unidades del gráfico
+  const series = (() => {
+    if (!isSeries || (planned.length === 0 && actual.length === 0)) return null;
+    const all = [...planned, ...actual].map((p) => toDays(p.date));
+    const t0 = Math.min(...all), t1 = Math.max(...all, t0 + 1);
+    const X = (days: number) => padL + ((days - t0) / (t1 - t0)) * cW;
+    const pts = (list: SCurvePoint[]) => list.map((p) => ({ x: X(toDays(p.date)), y: getY(p.value) }));
+    const ticks = timeTicks(t0, t1, Math.floor(cW / 40)).map((t) => ({ ...t, x: X(t.days) }));
+    const keep = thinLabels(ticks.map((t) => t.x), ticks.map((t) => t.label.length * CHAR_W + 4), 8);
+    const pp = pts(planned), ap = pts(actual);
+    return { t0, t1, X, ticks, keep, pp, ap, cutX: cut ? X(toDays(cut)) : null };
+  })();
+  const seriesRows = isSeries && showTable ? summaryRows(planned, actual, tableStep) : [];
+  // Etiquetas del eje por períodos: se muestran solo las que caben (la primera y la última siempre)
+  const periodKeep = thinLabels(periods.map((_, i) => getX(i)), periods.map((p) => p.period.length * CHAR_W + 4), 8);
 
   return (
     <div ref={rootRef} className="scb-root nt-root scurve-block relative px-5 py-2 shrink-0">
@@ -494,6 +544,42 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
               <DockSlider label="Alto gráfico" value={chartMm} min={SCURVE_CHART_HEIGHT.min}
                 max={SCURVE_CHART_HEIGHT.max} step={SCURVE_CHART_HEIGHT.step} unit="mm" onChange={onChangeChartHeight} />
             )}
+            {onChangeMode && (
+              <DockGroup label="Datos">
+                <DockSegmented
+                  value={mode}
+                  options={[{ value: 'periods', label: 'Por períodos' }, { value: 'series', label: 'Por fechas' }]}
+                  onChange={(v) => {
+                    onChangeMode(v as 'periods' | 'series');
+                    if (v === 'series' && planned.length === 0 && actual.length === 0) setDataModal('datos');
+                  }}
+                />
+              </DockGroup>
+            )}
+            {isSeries ? (
+              <>
+                <DockGroup>
+                  <DockButton variant="primary" onClick={() => setDataModal('datos')} title="Pegar columnas de Excel, cargar un CSV o editar los datos como texto">
+                    <ClipboardPaste /> Datos
+                  </DockButton>
+                  <DockButton onClick={() => setDataModal('guia')} title="Instrucciones para que una IA convierta tu planilla al formato correcto">
+                    <Sparkles /> Guía IA
+                  </DockButton>
+                  <DockButton onClick={() => onUpdateSeries?.(planned, [])} title="Borra los puntos del avance real (conserva el programado)">
+                    <Eraser /> Limpiar real
+                  </DockButton>
+                </DockGroup>
+                {showTable && onChangeTableStep && (
+                  <DockGroup label="Tabla cada">
+                    <DockSegmented
+                      value={tableStep}
+                      options={[{ value: 'week', label: 'Semana' }, { value: 'month', label: 'Mes' }, { value: 'quarter', label: 'Trimestre' }, { value: 'all', label: 'Todos' }]}
+                      onChange={(v) => onChangeTableStep(v as TableStep)}
+                    />
+                  </DockGroup>
+                )}
+              </>
+            ) : (
             <DockGroup>
               <DockButton variant="primary" onClick={() => ops.addRow(periods.length - 1)}><Plus /> Agregar mes</DockButton>
               <CsvImportButton<SCurvePeriodItem>
@@ -513,9 +599,10 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
                 <Eraser /> Limpiar reales
               </DockButton>
             </DockGroup>
+            )}
           </EditDock>
-          <TableHint />
-          <BulkBar ops={ops} noun={['mes', 'meses']} masculine />
+          {!isSeries && <TableHint />}
+          {!isSeries && <BulkBar ops={ops} noun={['mes', 'meses']} masculine />}
         </>
       )}
 
@@ -545,18 +632,98 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
               </g>
             );
           })}
+          {!isSeries && (
+            <>
           {plannedAreaD && <path d={plannedAreaD} fill={`url(#${gradientId})`} />}
-          {plannedPathD && <path d={plannedPathD} fill="none" style={{ stroke: 'var(--rp-primary)' }} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
-          {actualPathD && <path d={actualPathD} fill="none" style={{ stroke: 'var(--rp-real)' }} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
-          {plannedPoints.map((pt, i) => <circle key={`p-${i}`} cx={pt.x} cy={pt.y} r="2.5" fill="#fff" style={{ stroke: 'var(--rp-primary)' }} strokeWidth="1.5" />)}
-          {actualPoints.map((pt, i) => <circle key={`a-${i}`} cx={pt.x} cy={pt.y} r="3.5" style={{ fill: 'var(--rp-real)' }} stroke="#fff" strokeWidth="1.5" />)}
-          {periods.map((p, i) => (
-            <text key={p.id} x={getX(i)} y={svgHeight - 6} textAnchor="middle" className="scb-x-lbl">{p.period}</text>
-          ))}
+              {plannedPathD && <path d={plannedPathD} fill="none" style={{ stroke: 'var(--rp-primary)' }} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
+              {actualPathD && <path d={actualPathD} fill="none" style={{ stroke: 'var(--rp-real)' }} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
+              {plannedPoints.map((pt, i) => <circle key={`p-${i}`} cx={pt.x} cy={pt.y} r="2.5" fill="#fff" style={{ stroke: 'var(--rp-primary)' }} strokeWidth="1.5" />)}
+              {actualPoints.map((pt, i) => <circle key={`a-${i}`} cx={pt.x} cy={pt.y} r="3.5" style={{ fill: 'var(--rp-real)' }} stroke="#fff" strokeWidth="1.5" />)}
+              {periods.map((p, i) => periodKeep[i] && (
+                <text key={p.id} x={getX(i)} y={svgHeight - 6} textAnchor="middle" className="scb-x-lbl">{p.period}</text>
+              ))}
+            </>
+          )}
+          {series && (
+            <>
+              {series.ticks.map((t, i) => (
+                <line key={`g-${i}`} x1={t.x} x2={t.x} y1={padT} y2={padT + cH} style={{ stroke: 'var(--rp-border)' }} strokeWidth="0.5" strokeDasharray="1.5 3" opacity="0.7" />
+              ))}
+              {series.pp.length > 1 && (
+                <path d={`${toPath(series.pp)} L ${series.pp[series.pp.length - 1].x} ${padT + cH} L ${series.pp[0].x} ${padT + cH} Z`} fill={`url(#${gradientId})`} />
+              )}
+              {series.pp.length > 0 && <path d={toPath(series.pp)} fill="none" style={{ stroke: 'var(--rp-primary)' }} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
+              {series.ap.length > 0 && <path d={toPath(series.ap)} fill="none" style={{ stroke: 'var(--rp-real)' }} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
+              {series.pp.length <= 36 && series.pp.map((pt, i) => <circle key={`p-${i}`} cx={pt.x} cy={pt.y} r="2.3" fill="#fff" style={{ stroke: 'var(--rp-primary)' }} strokeWidth="1.4" />)}
+              {series.ap.length <= 36 && series.ap.map((pt, i) => <circle key={`a-${i}`} cx={pt.x} cy={pt.y} r="3" style={{ fill: 'var(--rp-real)' }} stroke="#fff" strokeWidth="1.2" />)}
+              {series.cutX != null && series.ap.length > 0 && (
+                <g>
+                  <line x1={series.cutX} x2={series.cutX} y1={padT} y2={padT + cH} style={{ stroke: 'var(--rp-real)' }} strokeWidth="0.9" strokeDasharray="3 2" />
+                  <circle cx={series.cutX} cy={series.ap[series.ap.length - 1].y} r="4" style={{ fill: 'var(--rp-real)' }} stroke="#fff" strokeWidth="1.5" />
+                  <text
+                    x={series.cutX + (series.cutX > padL + cW - 70 ? -6 : 6)}
+                    y={Math.max(padT + 8, series.ap[series.ap.length - 1].y - 8)}
+                    textAnchor={series.cutX > padL + cW - 70 ? 'end' : 'start'}
+                    className="scb-cut-lbl"
+                  >
+                    {`${metrics.real.toFixed(1).replace('.', ',')} % · ${fmtDateShort(cut!)}`}
+                  </text>
+                </g>
+              )}
+              {series.ticks.map((t, i) => series.keep[i] && (
+                <text key={`x-${i}`} x={t.x} y={svgHeight - 6} textAnchor="middle" className="scb-x-lbl">{t.label}</text>
+              ))}
+            </>
+          )}
+          {isSeries && !series && (
+            <text x={svgWidth / 2} y={svgHeight / 2} textAnchor="middle" className="scb-x-lbl">
+              Sin datos: usa “Datos” para pegar el programado y el real.
+            </text>
+          )}
         </svg>
       </div>
 
-      {showTable && (
+      {showTable && isSeries && seriesRows.length > 0 && (
+        <div
+          className="nt-wrap rp-table"
+          onClick={() => { if (!isEditing) onStartEditing?.(); }}
+          style={!isEditing && onStartEditing ? { cursor: 'pointer' } : undefined}
+        >
+          <table className="nt-tbl">
+            <colgroup>
+              <col style={{ width: '25%' }} />
+              <col style={{ width: '25%' }} />
+              <col style={{ width: '25%' }} />
+              <col style={{ width: '25%' }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th className="left">Fecha</th>
+                <th>Prog. Acum. (%)</th>
+                <th>Real Acum. (%)</th>
+                <th>Desvío</th>
+              </tr>
+            </thead>
+            <tbody>
+              {seriesRows.map((r) => {
+                const diff = r.actual != null && r.planned != null ? r.actual - r.planned : null;
+                return (
+                  <tr key={r.date}>
+                    <td className="per">{fmtDate(r.date)}{r.isCut && <span className="scb-cut-chip">corte</span>}</td>
+                    <td className="calc calc-plan">{r.planned != null ? `${fmtNum(r.planned)}%` : <span className="scb-muted">—</span>}</td>
+                    <td className="calc calc-real">{r.actual != null ? `${fmtNum(r.actual)}%` : <span className="scb-muted">—</span>}</td>
+                    <td className={`calc ${diff == null ? 'scb-muted' : diff >= 0 ? 'scb-dv-pos' : 'scb-dv-neg'}`}>
+                      {diff != null ? `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%` : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {showTable && !isSeries && (
         <div
           className="nt-wrap rp-table"
           onClick={() => { if (!isEditing) onStartEditing?.(); }}
@@ -623,7 +790,16 @@ export const SCurveBlock: React.FC<SCurveBlockProps> = ({
         </div>
       )}
 
-      <RowMenuFor ops={ops} menu={menu} onClose={() => setMenu(null)} noun="período" />
+      {!isSeries && <RowMenuFor ops={ops} menu={menu} onClose={() => setMenu(null)} noun="período" />}
+      {dataModal && (
+        <SCurveDataModal
+          planned={planned}
+          actual={actual}
+          initialTab={dataModal}
+          onApply={(p, a) => onUpdateSeries?.(p, a)}
+          onClose={() => setDataModal(null)}
+        />
+      )}
     </div>
   );
 };
