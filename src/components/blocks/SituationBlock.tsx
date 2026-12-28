@@ -6,7 +6,7 @@ import { EditDock, DockButton, DockCheck } from '../EditDock';
 import {
   EditableCell, NumberCell, useRowOps, NumHeader, CodeCell, RowMenuFor, BulkBar, TableHint, newRowId, fmtEs,
 } from '../table/NotionTable';
-import { rubricStats, zeroHiddenRows } from '../../utils/rubrics';
+import { hasWeights, rubricStats, zeroHiddenRows } from '../../utils/rubrics';
 import type { BlockPart } from '../../utils/photoPagination';
 import { CsvImportButton } from '../table/CsvImport';
 import { RUBRIC_CSV_FIELDS, rubricFromCsv, detectRubricType } from '@/src/utils/csv';
@@ -48,6 +48,10 @@ export const SituationBlock: React.FC<SituationBlockProps> = ({
 }) => {
   const rootRef = useRef<HTMLElement>(null);
   const [menu, setMenu] = useState<{ rowId: string; index: number; rect: DOMRect } | null>(null);
+  // El peso se carga y se ve solo editando: en la hoja queda la tabla de siempre
+  const weighted = hasWeights(rubrics);
+  const showWeight = isEditing && weighted;
+  const noWeight = weighted ? rubrics.filter((r, i) => !r.comment && !r.weight && !(r.group && rubrics[i + 1] && !rubrics[i + 1].group)).length : 0;
   const longItems = rubrics.some((r) => (r.item || '').length > 8);
   const isCont = !isEditing && !!part && part.index > 0;
 
@@ -164,6 +168,7 @@ export const SituationBlock: React.FC<SituationBlockProps> = ({
               toRow={rubricFromCsv}
               templateName="rubros"
               title="rubros"
+              splitCodes
               sampleRows={[
                 ['1.0', 'Obras preliminares', '100', 'si'],
                 ['1.1', 'Replanteo y nivelación', '100', 'no'],
@@ -172,6 +177,7 @@ export const SituationBlock: React.FC<SituationBlockProps> = ({
               onImport={(rows, mode) => update(mode === 'append' ? [...rubrics, ...rows] : rows)}
             />
             <span className="dock-label">Autodetección: 1.0 (Grupo) · 1.1 (Rubro) · Sin número (Comentario)</span>
+            {noWeight > 0 && <span className="dock-label">{noWeight === 1 ? '1 rubro sin peso no cuenta' : `${noWeight} rubros sin peso no cuentan`} en los promedios</span>}
           </EditDock>
           <TableHint first="Ítem" />
           <BulkBar ops={ops} noun={['rubro', 'rubros']} masculine />
@@ -181,19 +187,20 @@ export const SituationBlock: React.FC<SituationBlockProps> = ({
       <div className="nt-wrap rp-table">
         <table className={`nt-tbl${isEditing ? ' nt-editing' : ''}`}>
           <colgroup>
-            <col style={{ width: longItems ? '20%' : '9%' }} /><col style={{ width: longItems ? '34%' : '45%' }} /><col style={{ width: '12%' }} /><col />
+            <col style={{ width: longItems ? '20%' : '9%' }} /><col style={{ width: longItems ? '34%' : '45%' }} /><col style={{ width: '12%' }} />{showWeight && <col style={{ width: '10%' }} />}<col />
           </colgroup>
           <thead>
             <tr>
               <th><NumHeader ops={ops} isEditing={isEditing} count={rubrics.length} label="Ítem" /></th>
               <th className="left">Rubros / Actividades</th>
               <th>Avance (%)</th>
+              {showWeight && <th title="Para ponderar los promedios. No sale en la hoja">Peso</th>}
               <th className="left">Gráfico de avance físico</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={4} className="nt-empty">
+              <tr><td colSpan={showWeight ? 5 : 4} className="nt-empty">
                 {rubrics.length === 0
                   ? 'No se han registrado rubros. Importá un CSV o agregalos con el menú de edición.'
                   : 'Todos los rubros están en 0 % y ocultos.'}
@@ -217,7 +224,7 @@ export const SituationBlock: React.FC<SituationBlockProps> = ({
                     placeholder={r.comment ? '—' : 'Ítem'}
                     onOpenMenu={(rect) => setMenu({ rowId: r.id, index: idx, rect })}
                     onCommit={(v) => handleItemChange(r.id, v)} />
-                  <td colSpan={r.comment ? 3 : undefined}>
+                  <td colSpan={r.comment ? (showWeight ? 4 : 3) : undefined}>
                     <div className="flex items-start gap-1.5" style={r.group ? undefined : { paddingLeft: r.comment ? 18 : 8 }}>
                       {r.comment && <CornerDownRight className="w-3 h-3 mt-0.5 shrink-0 text-slate-400" aria-hidden />}
                       <div className="flex-1 min-w-0">
@@ -232,13 +239,21 @@ export const SituationBlock: React.FC<SituationBlockProps> = ({
                   </td>
                   {!r.comment && (
                     <>
-                      <td className="num" title={r.group && kids > 0 ? `Promedio de los ${kids} rubros del grupo` : undefined}>
+                      <td className="num" title={r.group && kids > 0 ? `Promedio${weighted ? ' ponderado' : ''} de los ${kids} rubros del grupo` : undefined}>
                         {r.group && kids > 0 ? `${fmtEs(val)}%` : (
                           <NumberCell value={val} row={idx} col={2} isEditing={isEditing} required min={0} max={100}
                             format={(n) => `${fmtEs(n)}%`}
                             onCommit={(v) => handleRubricChange(r.id, { percent: v ?? 0 })} />
                         )}
                       </td>
+                      {showWeight && (
+                        <td className="num">
+                          {r.group && kids > 0 ? null : (
+                            <NumberCell value={r.weight} row={idx} col={3} isEditing min={0} format={(n) => fmtEs(n, 0)}
+                              onCommit={(v) => handleRubricChange(r.id, { weight: v })} />
+                          )}
+                        </td>
+                      )}
                       <td>
                         <div className="rp-track cmb-bar scb-kp-track relative w-full rounded-full overflow-hidden"
                           style={{ height: r.group ? 8 : 6, backgroundColor: 'var(--rp-track-bg, var(--rp-surface-2))' }}>

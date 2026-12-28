@@ -8,6 +8,7 @@ import {
   Calculator, Link2, Edit3,
 } from 'lucide-react';
 import { toIsoDate } from '../../utils/fields';
+import { rubricsTotal } from '../../utils/rubrics';
 import { EditDock, DockButton, DockGroup, DockSegmented } from '../EditDock';
 import {
   EditableCell, useRowOps, RowGutter, RowMenuFor, BulkBar, StatusPill, newRowId, fmtEs,
@@ -248,12 +249,7 @@ export function evaluateFormula(formula: string, data: ProjectData, rubrics?: Ru
     '@fin': toDays(data.endDate || ''),
     '@toma_de_muestra': toDays(data.reportDate),
     '@hoy': toDays(todayIso()),
-    '@rubros': (() => {
-      const items = (rubrics || []).filter((r) => !r.comment && !r.group);
-      if (items.length === 0) return 0;
-      const sum = items.reduce((acc, r) => acc + (Number(r.percent) || 0), 0);
-      return sum / items.length;
-    })(),
+    '@rubros': rubricsTotal(rubrics)?.value ?? 0,
   };
 
   // Alias
@@ -350,13 +346,12 @@ export function getIndicatorEffectiveValue(
       };
     }
     if (it.calc.type === 'rubrics_physical') {
-      const items = (rubrics || []).filter((r) => !r.comment && !r.group);
-      if (items.length > 0) {
-        const sum = items.reduce((acc, r) => acc + (Number(r.percent) || 0), 0);
-        const avg = Math.round((sum / items.length) * 10) / 10;
+      const total = rubricsTotal(rubrics);
+      if (total) {
+        const avg = Math.round(total.value * 10) / 10;
         return {
           value: Math.max(0, Math.min(100, avg)),
-          detail: `${items.length} rubros`,
+          detail: `${total.count} rubros${total.weighted ? ' (ponderado)' : ''}`,
           mode: 'calc',
         };
       }
@@ -402,10 +397,9 @@ export function getIndicatorEffectiveValue(
       return { value: Math.max(0, Math.min(100, pct)), detail: 'Monto medido', mode: 'bind' };
     }
     if (it.bind === 'rubrics') {
-      const items = (rubrics || []).filter((r) => !r.comment && !r.group);
-      if (items.length > 0) {
-        const sum = items.reduce((acc, r) => acc + (Number(r.percent) || 0), 0);
-        const avg = Math.round((sum / items.length) * 10) / 10;
+      const total = rubricsTotal(rubrics);
+      if (total) {
+        const avg = Math.round(total.value * 10) / 10;
         return { value: Math.max(0, Math.min(100, avg)), detail: 'Tabla rubros', mode: 'bind' };
       }
       return { value: Math.max(0, Math.min(100, Number(data.physicalProgress) || 0)), mode: 'bind' };
@@ -683,10 +677,7 @@ export const ContractMetricsBlock: React.FC<ContractMetricsBlockProps> = ({
   // Variables para las fórmulas, con su valor actual (mismo listado en la barra y en las celdas)
   const money = (n: number) => (n ? n.toLocaleString('es-PY') : '');
   const pctTxt = (n: unknown) => (Number.isFinite(Number(n)) ? `${fmtEs(Number(n), 1, 1)}%` : '');
-  const rubricAvg = (() => {
-    const items = (rubrics || []).filter((r) => !r.comment && !r.group);
-    return items.length ? items.reduce((a, r) => a + (Number(r.percent) || 0), 0) / items.length : null;
-  })();
+  const rubricAvg = rubricsTotal(rubrics)?.value ?? null;
   const projectVariables: FormulaVar[] = [
     { key: '@monto', label: 'Monto del contrato', value: money(digits(data.contractValue)), type: 'num', group: 'Contrato' },
     { key: '@medicion', label: 'Medición acumulada', value: money(digits(data.measurement)), type: 'num', group: 'Contrato' },

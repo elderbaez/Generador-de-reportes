@@ -4,8 +4,8 @@ import { Upload, Download, X, FileText, ClipboardPaste, Check } from 'lucide-rea
 import { DockButton } from '../EditDock';
 import {
   CsvDecimal, CsvDelimiter, CsvField, CsvRecord, DELIMITER_LABELS,
-  autoMapColumns, csvTemplate, detectDecimal, detectDelimiter, detectSkip, downloadText,
-  looksLikeHeader, normalizeNumber, splitCsv,
+  autoMapColumns, csvTemplate, detectDecimal, detectDelimiter, detectSkip, downloadText, findCodeColumn,
+  looksLikeHeader, normalizeNumber, splitCodeColumn, splitCsv,
 } from '../../utils/csv';
 import './csv-import.css';
 
@@ -21,6 +21,8 @@ interface CsvImportProps<T> {
   sampleRows?: string[][];
   /** Nombre del módulo para el título de la ventana (ej. "Rubros"). */
   title?: string;
+  /** Si el número viene pegado al nombre ("3.1 Techo"), lo separa en dos columnas */
+  splitCodes?: boolean;
 }
 
 /**
@@ -58,7 +60,7 @@ export function CsvImportButton<T>(props: CsvImportProps<T>) {
 type Source = 'file' | 'paste';
 
 function CsvImportModal<T>({
-  fields, toRow, onImport, templateName, sampleRows, title, onClose, onDone,
+  fields, toRow, onImport, templateName, sampleRows, title, splitCodes, onClose, onDone,
 }: CsvImportProps<T> & { onClose: () => void; onDone: (n: number, mode: CsvMode) => void }) {
   const [source, setSource] = useState<Source>('file');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -69,6 +71,7 @@ function CsvImportModal<T>({
   const [decimalChoice, setDecimalChoice] = useState<'auto' | CsvDecimal>('auto');
   const [skipChoice, setSkipChoice] = useState<number | null>(null); // null = automático
   const [headerChoice, setHeaderChoice] = useState<'auto' | boolean>('auto');
+  const [splitChoice, setSplitChoice] = useState<boolean | null>(null); // null = automático
   const [mapping, setMapping] = useState<number[]>([]);
   const [mappingTouched, setMappingTouched] = useState(false);
   const [mode, setMode] = useState<CsvMode>('replace');
@@ -82,9 +85,15 @@ function CsvImportModal<T>({
   const allRows = useMemo(() => (text.trim() ? splitCsv(text, delim) : []), [text, delim]);
   const detectedSkip = useMemo(() => detectSkip(allRows), [allRows]);
   const skip = skipChoice ?? detectedSkip;
-  const rows = useMemo(() => allRows.slice(Math.max(0, skip)), [allRows, skip]);
-  const detectedHeader = useMemo(() => looksLikeHeader(rows[0], fields), [rows, fields]);
+  const rawRows = useMemo(() => allRows.slice(Math.max(0, skip)), [allRows, skip]);
+  const detectedHeader = useMemo(() => looksLikeHeader(rawRows[0], fields), [rawRows, fields]);
   const hasHeader = headerChoice === 'auto' ? detectedHeader : headerChoice;
+  const codeCol = useMemo(
+    () => (splitCodes ? findCodeColumn(hasHeader ? rawRows.slice(1) : rawRows, hasHeader ? rawRows[0] ?? null : null, fields) : { col: -1, alone: false }),
+    [splitCodes, rawRows, hasHeader, fields],
+  );
+  const split = codeCol.col >= 0 && (splitChoice ?? codeCol.alone);
+  const rows = useMemo(() => (split ? splitCodeColumn(rawRows, codeCol.col, hasHeader) : rawRows), [split, rawRows, codeCol.col, hasHeader]);
   const header = hasHeader ? rows[0] ?? null : null;
   const dataRows = hasHeader ? rows.slice(1) : rows;
   const ncols = useMemo(() => Math.max(0, ...rows.slice(0, 60).map((r) => r.length)), [rows]);
@@ -138,6 +147,7 @@ function CsvImportModal<T>({
       setFileName(file.name);
       setSkipChoice(null);
       setHeaderChoice('auto');
+      setSplitChoice(null);
       setMappingTouched(false);
     };
     reader.readAsText(file);
@@ -220,7 +230,7 @@ function CsvImportModal<T>({
               className="csvi-paste"
               placeholder="Pegá aquí celdas copiadas de Excel, Google Sheets o un archivo de texto…"
               value={pasteText}
-              onChange={(e) => { setPasteText(e.target.value); setSkipChoice(null); setHeaderChoice('auto'); setMappingTouched(false); }}
+              onChange={(e) => { setPasteText(e.target.value); setSkipChoice(null); setHeaderChoice('auto'); setSplitChoice(null); setMappingTouched(false); }}
               autoFocus
             />
           )}
@@ -253,6 +263,13 @@ function CsvImportModal<T>({
                 onChange={(e) => { setHeaderChoice(e.target.checked); setMappingTouched(false); }} />
               <span>Primera fila con nombres de columna</span>
             </label>
+            {codeCol.col >= 0 && (
+              <label className="csvi-check" title="El número y el nombre vienen en la misma celda: “3.1 Techo” → ítem 3.1, rubro Techo">
+                <input type="checkbox" checked={split}
+                  onChange={(e) => { setSplitChoice(e.target.checked); setMappingTouched(false); }} />
+                <span>Separar el número del nombre</span>
+              </label>
+            )}
           </div>
 
           {rows.length > 0 ? (
