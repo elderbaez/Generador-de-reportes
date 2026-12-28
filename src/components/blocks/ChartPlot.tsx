@@ -1,59 +1,16 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BlockConfig } from '../../types';
 import {
-  axisFormatter, chartColor, fmtChart, isPie, niceScale, pieSeriesOf, pieSlices, withUnit, type ChartData, type ChartRow,
+  axisFormatter, chartColor, fmtChart, niceScale, pieSeriesOf, pieSlices, withUnit, type ChartData, type ChartRow,
 } from '../../utils/chart';
+import type { PlotProps } from './chartDraw';
+import { BAR_MAX, FS, Hatch, PX_MM, barPath, color, textW, wrap } from './chartDraw';
+import { Combo, Gauges, Pareto, Radar, Waterfall } from './ChartPlotMore';
 
 /* =====================================================================
    Dibujo del módulo Gráfico (SVG a tamaño real: 1 unidad = 1 px CSS, así
    la letra mide lo mismo a todo el ancho que en una columna angosta).
    ===================================================================== */
-
-const PX_MM = 96 / 25.4;
-const FS = 10; // letra del gráfico (7,5 pt)
-const BAR_MAX = 24;
-
-let ctx: CanvasRenderingContext2D | null = null;
-const textW = (t: string, font: string, size = FS, weight = 500) => {
-  ctx ??= document.createElement('canvas').getContext('2d');
-  if (!ctx) return t.length * size * 0.56;
-  ctx.font = `${weight} ${size}px ${font}`;
-  return ctx.measureText(t).width;
-};
-
-/** Parte un texto en renglones que entren en `max`; el último se corta con «…» */
-function wrap(text: string, max: number, lines: number, w: (t: string) => number): string[] {
-  const out: string[] = [];
-  let cur = '';
-  const words = text.split(/\s+/).filter(Boolean);
-  for (let i = 0; i < words.length; i++) {
-    const next = cur ? `${cur} ${words[i]}` : words[i];
-    if (w(next) <= max || !cur) { cur = next; continue; }
-    if (out.length === lines - 1) { cur = [cur, ...words.slice(i)].join(' '); break; }
-    out.push(cur);
-    cur = words[i];
-  }
-  if (cur) out.push(cur);
-  return out.map((l) => {
-    if (w(l) <= max) return l;
-    let t = l;
-    while (t.length > 1 && w(`${t}…`) > max) t = t.slice(0, -1);
-    return `${t.trimEnd()}…`;
-  });
-}
-
-/** Barra con la punta redondeada y la base recta */
-function barPath(x: number, y: number, w: number, h: number, dir: 'r' | 'l' | 'u' | 'd' | 'none') {
-  const r = Math.min(4, (dir === 'u' || dir === 'd' ? w : h) / 2, dir === 'u' || dir === 'd' ? h : w);
-  const X = x + w, Y = y + h;
-  if (dir === 'r') return `M${x} ${y}H${X - r}Q${X} ${y} ${X} ${y + r}V${Y - r}Q${X} ${Y} ${X - r} ${Y}H${x}Z`;
-  if (dir === 'l') return `M${X} ${y}H${x + r}Q${x} ${y} ${x} ${y + r}V${Y - r}Q${x} ${Y} ${x + r} ${Y}H${X}Z`;
-  if (dir === 'u') return `M${x} ${Y}V${y + r}Q${x} ${y} ${x + r} ${y}H${X - r}Q${X} ${y} ${X} ${y + r}V${Y}Z`;
-  if (dir === 'd') return `M${x} ${y}V${Y - r}Q${x} ${Y} ${x + r} ${Y}H${X - r}Q${X} ${Y} ${X} ${Y - r}V${y}Z`;
-  return `M${x} ${y}H${X}V${Y}H${x}Z`;
-}
-
-const color = (c: string) => ({ ['--c' as string]: c });
 
 interface Props { block: BlockConfig; data: ChartData; heightMm: number }
 
@@ -91,9 +48,21 @@ export const ChartPlot: React.FC<Props> = ({ block, data, heightMm }) => {
   const H = heightMm * PX_MM;
   return (
     <div ref={ref} className="rp-chart-plot">
-      {isPie(block.chartKind) ? <Pie block={block} data={data} H={H} W={box.w} /> : <Axes block={block} data={data} H={H} box={box} />}
+      <Plot block={block} data={data} H={H} box={box} />
     </div>
   );
+};
+
+const Plot: React.FC<PlotProps> = (p) => {
+  switch (p.block.chartKind) {
+    case 'pie': case 'donut': return <Pie block={p.block} data={p.data} H={p.H} W={p.box.w} />;
+    case 'combo': return <Combo {...p} />;
+    case 'pareto': return <Pareto {...p} />;
+    case 'waterfall': return <Waterfall {...p} />;
+    case 'gauge': return <Gauges {...p} />;
+    case 'radar': return <Radar {...p} />;
+    default: return <Axes {...p} />;
+  }
 };
 
 /* ---------- Torta y toroide ---------- */
@@ -166,7 +135,7 @@ const Pie: React.FC<{ block: BlockConfig; data: ChartData; H: number; W: number 
 
 /* ---------- Barras, líneas y áreas ---------- */
 
-const Axes: React.FC<{ block: BlockConfig; data: ChartData; H: number; box: { w: number; font: string; v: number } }> = ({ block, data, H, box }) => {
+const Axes: React.FC<PlotProps> = ({ block, data, H, box }) => {
   const { series, rows, unit, decimals } = data;
   const W = box.w;
   const w = useMemo(() => (t: string, size = FS, weight = 500) => textW(t, box.font, size, weight), [box.font, box.v]);
@@ -436,13 +405,7 @@ const Axes: React.FC<{ block: BlockConfig; data: ChartData; H: number; box: { w:
         </div>
       )}
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="rp-chart-svg" role="img" aria-label={block.title}>
-        {missKey && (
-          <defs>
-            <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <rect width="6" height="6" className="rp-chart-hatch-bg" /><rect width="2" height="6" className="rp-chart-hatch" />
-            </pattern>
-          </defs>
-        )}
+        {missKey && <Hatch id={hatch} />}
         {body}
       </svg>
       {horizontal && unit && unit.trim() !== '%' && <div className="rp-chart-unit is-foot">En {unit}</div>}
