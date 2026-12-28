@@ -43,3 +43,16 @@ export function visibleRubricRows(rubrics: RubricItem[], hideZero: boolean): num
   const hidden = zeroHiddenRows(rubrics, rubricStats(rubrics).pct, hideZero);
   return rubrics.map((_, i) => i).filter((i) => !hidden.has(i));
 }
+
+/**
+ * En la versión anterior el gráfico solo mostraba el ítem, y era común escribir ahí el nombre
+ * ("1. Obras previas") dejando la descripción de relleno ("Rubro 1"). Al abrir esos informes se
+ * separa: ítem "1", descripción "Obras previas". Una descripción propia nunca se pisa.
+ */
+export function splitItemNames<T extends RubricItem>(rubrics: T[]): T[] {
+  return rubrics.map((r) => {
+    const m = /^\s*(\d+(?:\.\d+)*)[.)\-–]?\s+(\D.*)$/.exec(r.item || '');
+    if (!m || !/^(?:rubro\s*[\d.]*)?$/i.test((r.description || '').trim())) return r;
+    return { ...r, item: m[1], description: m[2].trim() };
+  });
+}
