@@ -63,7 +63,7 @@ export const PhotosBlock: React.FC<PhotosBlockProps> = ({
   const [activeFramingId, setActiveFramingId] = useState<string | null>(null);
 
   const handleCaptionKeyDown = (
-    e: React.KeyboardEvent<HTMLInputElement>,
+    e: React.KeyboardEvent<HTMLTextAreaElement>,
     currIndex: number,
     totalCount: number
   ) => {
@@ -77,6 +77,9 @@ export const PhotosBlock: React.FC<PhotosBlockProps> = ({
       input.selectionStart === val.length && input.selectionEnd === val.length;
 
     let targetIdx: number | null = null;
+    // En un pie de varios renglones, ↑ y ↓ primero recorren el texto
+    const manyLines = input.clientHeight > parseFloat(getComputedStyle(input).lineHeight) * 1.8;
+    const inside = (atEdge: boolean) => manyLines && !isAllSelected && !atEdge;
 
     if (e.key === 'ArrowRight') {
       if (isAllSelected || isAtEnd || val === '') {
@@ -92,7 +95,7 @@ export const PhotosBlock: React.FC<PhotosBlockProps> = ({
           targetIdx = currIndex - 1;
         }
       }
-    } else if (e.key === 'ArrowDown') {
+    } else if (e.key === 'ArrowDown' && !inside(isAtEnd)) {
       e.preventDefault();
       const nextRowIdx = currIndex + columns;
       if (nextRowIdx < totalCount) {
@@ -100,7 +103,7 @@ export const PhotosBlock: React.FC<PhotosBlockProps> = ({
       } else if (currIndex < totalCount - 1) {
         targetIdx = totalCount - 1;
       }
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === 'ArrowUp' && !inside(isAtStart)) {
       e.preventDefault();
       const prevRowIdx = currIndex - columns;
       if (prevRowIdx >= 0) {
@@ -120,8 +123,8 @@ export const PhotosBlock: React.FC<PhotosBlockProps> = ({
     }
 
     if (targetIdx !== null) {
-      const nextInput = document.querySelector<HTMLInputElement>(
-        `input[data-photo-caption-input="true"][data-photo-index="${targetIdx}"]`
+      const nextInput = document.querySelector<HTMLTextAreaElement>(
+        `textarea[data-photo-caption-input="true"][data-photo-index="${targetIdx}"]`
       );
       if (nextInput) {
         nextInput.focus();

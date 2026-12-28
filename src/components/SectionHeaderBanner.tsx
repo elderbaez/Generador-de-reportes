@@ -1,4 +1,5 @@
 import React from 'react';
+import { GrowText } from './GrowText';
 import { EyeOff } from 'lucide-react';
 
 interface SectionHeaderBannerProps {
@@ -62,12 +63,11 @@ export const SectionHeaderBanner: React.FC<SectionHeaderBannerProps> = ({
                   {numberIndex}.
                 </span>
               )}
-              <input
-                type="text"
+              <GrowText
                 value={cleanTitle}
-                onChange={(e) => onUpdateTitle(e.target.value)}
+                onChange={onUpdateTitle}
                 className="w-4/5 text-center font-bold text-[9pt] text-[var(--rp-primary)] bg-white/80 rounded px-2 border-0 outline-none ring-1 ring-slate-300 focus:ring-[#0b455b] uppercase"
-                style={{ height: '1.5em', lineHeight: '1.5em', paddingTop: 0, paddingBottom: 0 }}
+                style={{ lineHeight: '1.5em', paddingTop: 0, paddingBottom: 0 }}
                 placeholder="Nombre de la sección..."
               />
             </div>

@@ -40,6 +40,7 @@ import { DeleteBlockConfirmModal } from './components/DeleteBlockConfirmModal';
 import { distributePhotosAcrossPages, MeasuredHeights } from './utils/photoPagination';
 import { ReportTemplateData, shouldShowWelcome, getLastTemplateId, findTemplateById, clearLastTemplateId } from './utils/templateManager';
 import { installRangeWheel } from './utils/rangeWheel';
+const SpellPanel = lazy(() => import('./components/SpellPanel').then((m) => ({ default: m.SpellPanel })));
 const ThemePanel = lazy(() => import('./components/ThemePanel').then((m) => ({ default: m.ThemePanel })));
 const PdfExportModal = lazy(() => import('./components/PdfExportModal').then((m) => ({ default: m.PdfExportModal })));
 import { MentionLayer } from './components/MentionLayer';
@@ -495,6 +496,9 @@ export default function App() {
   const editingSomething = !!inlineEditingBlockId || !!activeAnnotatingPhoto || !!activeFreeFramingPhoto;
   const themeVisible = isThemeOpen && !editingSomething;
   const everTheme = useEverTrue(themeVisible);
+  // El corrector convive con la edición: se escribe y las palabras se revisan al lado
+  const [spellOpen, setSpellOpen] = useState(false);
+  const spellTexts = useMemo(() => ({ projectData, rubrics, pendings, photos, observations, blocks }), [projectData, rubrics, pendings, photos, observations, blocks]);
   const everTemplates = useEverTrue(isTemplateModalOpen);
 
 
@@ -1217,8 +1221,10 @@ ${printArea.innerHTML}
         onLoadExample={handleLoadExample}
         onOpenTemplates={() => setIsTemplateModalOpen(true)}
         onOpenWelcome={() => setIsWelcomeOpen(true)}
-        onOpenTheme={() => { if (editingSomething) { setInlineEditingBlockId(null); setIsThemeOpen(true); } else setIsThemeOpen((v) => !v); }}
+        onOpenTheme={() => { setSpellOpen(false); if (editingSomething) { setInlineEditingBlockId(null); setIsThemeOpen(true); } else setIsThemeOpen((v) => !v); }}
         isThemeOpen={themeVisible}
+        onToggleSpell={() => { setIsThemeOpen(false); setSpellOpen((v) => !v); }}
+        isSpellOpen={spellOpen}
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
       />
@@ -1395,6 +1401,7 @@ ${printArea.innerHTML}
         </main>
 
         {/* Lugar reservado para el panel de Temas: la hoja se corre y no queda tapada */}
+        {spellOpen && !themeVisible && <div className="hidden md:block w-[320px] shrink-0 no-print" aria-hidden="true" />}
         {themeVisible && <div className={`hidden md:block ${isThemeWide ? 'w-[600px]' : 'w-[360px]'} shrink-0 no-print`} aria-hidden="true" />}
       </div>
 
@@ -1605,6 +1612,22 @@ ${printArea.innerHTML}
           fileName={`reporte_semanal_${projectData.reportDate || 'a4'}.pdf`}
           title={projectData.project || 'Reporte semanal de obra'}
         /></Suspense>
+      )}
+      {spellOpen && !themeVisible && (
+        <Suspense fallback={null}>
+          <SpellPanel
+            texts={spellTexts}
+            onClose={() => setSpellOpen(false)}
+            onApply={(n) => {
+              setProjectData(n.projectData);
+              setRubrics(n.rubrics);
+              setPendings(n.pendings);
+              setPhotos(n.photos);
+              setObservations(n.observations);
+              setBlocks(n.blocks);
+            }}
+          />
+        </Suspense>
       )}
       {everTheme && <Suspense fallback={null}><ThemePanel isOpen={themeVisible} theme={theme} onChange={setTheme} pageSetup={pageSetup} onPageSetupChange={setPageSetup} onClose={() => setIsThemeOpen(false)} onWideChange={setIsThemeWide} /></Suspense>}
 
