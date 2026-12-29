@@ -1,3 +1,4 @@
+import { closeOf, colorOf, openOf } from '../components/mdColor';
 import { readTableDom, tableToMd } from './mdTable';
 import { wordEquationToTex, mathmlToTex } from './mathConvert';
 
@@ -119,7 +120,7 @@ function inlineNode(n: Node, keepNewlines: boolean): string {
     case 'I': case 'EM': case 'CITE': case 'DFN': return wrapMd(inner(), '*');
     case 'U': case 'INS': return wrapMd(inner(), '++');
     case 'S': case 'STRIKE': case 'DEL': return wrapMd(inner(), '~~');
-    case 'MARK': return wrapMd(inner(), el.dataset.tag ? `=={!${el.dataset.tag}} ` : '==', '==');
+    case 'MARK': return wrapMd(inner(), el.dataset.tag ? `=={!${el.dataset.tag}} ` : openOf('mark', el.dataset.color || 'amarillo'), '==');
     case 'SUB': return wrapMd(inner(), '<sub>', '</sub>');
     case 'SUP': return wrapMd(inner(), '<sup>', '</sup>');
     case 'CODE': case 'KBD': case 'SAMP': {
@@ -136,6 +137,7 @@ function inlineNode(n: Node, keepNewlines: boolean): string {
   }
   // <span style="…"> (lo que dejan algunos navegadores y páginas)
   let s = inner();
+  if (el.dataset.color && colorOf('color', el.dataset.color)) return wrapMd(s, openOf('color', el.dataset.color), closeOf('color'));
   const st = el.style;
   if (st) {
     const bg = st.backgroundColor;

@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   Bold, Italic, Underline, Strikethrough, Highlighter, Heading2, List, ListOrdered, TextQuote, Code, Table, Sigma,
-  Eye, CodeXml, Check, Trash2, Type, Scissors, Hash, Workflow, Link2, Tag,
+  Eye, CodeXml, Check, Trash2, Type, Scissors, Hash, Workflow, Link2, Tag, Baseline, ChevronDown,
 } from 'lucide-react';
 import { RichText, parseBlocks } from './RichText';
 import { MathFormula, loadKatex, katexReady, hasMath } from './MathText';
@@ -14,6 +14,8 @@ import { VarInfo } from '../utils/fields';
 import { mentionItems as sharedMentionItems, MentionRow } from './MentionLayer';
 import { caretAfter } from '../utils/history';
 import { MD_TAGS, MdTag, calloutClass, mdTagOf, tagClass, type MdTagDef } from './MdTag';
+import { closeOf, colorOf, openOf, paint, paintAt, type PaintKind } from './mdColor';
+import { ColorPop, lastColor, saveLastColor } from './ColorPicker';
 import './formula-input.css';
 import { isSampleText, selectAllOnEnter } from '../utils/samples';
 import { TableTools, TableToolsHandle, TableSizePicker } from './TableTools';
@@ -32,7 +34,7 @@ import './rich-text.css';
 
 export type EditView = 'visual' | 'code';
 type Change = (value: string) => void;
-type Action = 'bold' | 'italic' | 'underline' | 'strike' | 'mark' | 'heading' | 'ul' | 'ol' | 'quote' | 'table' | 'code' | 'math' | 'diagram' | 'ref' | 'tag';
+type Action = 'bold' | 'italic' | 'underline' | 'strike' | 'mark' | 'color' | 'markPick' | 'colorPick' | 'heading' | 'ul' | 'ol' | 'quote' | 'table' | 'code' | 'math' | 'diagram' | 'ref' | 'tag';
 
 const VIEW_KEY = 'rp-text-view';
 const readView = (): EditView => {
@@ -113,7 +115,6 @@ function codeAction(el: HTMLTextAreaElement, value: string, onChange: Change, a:
     case 'italic': return wrapSelection(el, value, onChange, '*');
     case 'underline': return wrapSelection(el, value, onChange, '++');
     case 'strike': return wrapSelection(el, value, onChange, '~~');
-    case 'mark': return wrapSelection(el, value, onChange, '==');
     case 'code': return wrapSelection(el, value, onChange, '`', '`', 'código');
     case 'math': return wrapSelection(el, value, onChange, '$', '$', 'x^2');
     case 'heading': return prefixLines(el, value, onChange, 'h');
@@ -157,8 +158,8 @@ function editorRoot(node: Node | null): HTMLElement | null {
   return (el?.closest('.rp-md-editor') as HTMLElement) || null;
 }
 
-/** Envuelve (o desenvuelve) la selección en una etiqueta: resaltado, código. */
-function toggleInlineTag(root: HTMLElement, tag: 'mark' | 'code') {
+/** Envuelve (o desenvuelve) la selección en una etiqueta (código). */
+function toggleInlineTag(root: HTMLElement, tag: 'code') {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount) return;
   const range = sel.getRangeAt(0);
@@ -172,8 +173,8 @@ function toggleInlineTag(root: HTMLElement, tag: 'mark' | 'code') {
     return;
   }
   const el = document.createElement(tag);
-  if (tag === 'code') el.className = 'rp-md-code';
-  if (range.collapsed) el.textContent = tag === 'code' ? 'código' : 'texto';
+  el.className = 'rp-md-code';
+  if (range.collapsed) el.textContent = 'código';
   else el.appendChild(range.extractContents());
   range.insertNode(el);
   sel.removeAllRanges();
@@ -370,7 +371,6 @@ function visualAction(root: HTMLElement, a: Action, openMath: (el: HTMLElement) 
     case 'italic': return exec('italic');
     case 'underline': return exec('underline');
     case 'strike': return exec('strikeThrough');
-    case 'mark': return toggleInlineTag(root, 'mark');
     case 'code': return toggleInlineTag(root, 'code');
     case 'ul': return exec('insertUnorderedList');
     case 'ol': return exec('insertOrderedList');
@@ -416,7 +416,7 @@ function pasteMarkdown(root: HTMLElement, md: string) {
    Barra
    ===================================================================== */
 
-const FormatButtons: React.FC<{ onAction: (a: Action, at?: DOMRect) => void; compact: boolean; math: boolean }> = ({ onAction, compact, math }) => {
+const FormatButtons: React.FC<{ onAction: (a: Action, at?: DOMRect) => void; compact: boolean; math: boolean; ink: Record<PaintKind, string> }> = ({ onAction, compact, math, ink }) => {
   const B = (title: string, icon: React.ReactNode, a: Action) => (
     <button
       type="button"
@@ -436,7 +436,12 @@ const FormatButtons: React.FC<{ onAction: (a: Action, at?: DOMRect) => void; com
       {B('Cursiva (Ctrl+I)', <Italic />, 'italic')}
       {B('Subrayado (Ctrl+U)', <Underline />, 'underline')}
       {B('Tachado', <Strikethrough />, 'strike')}
-      {B('Resaltado', <Highlighter />, 'mark')}
+      {([['mark', 'markPick', 'Resaltador', Highlighter], ['color', 'colorPick', 'Color de letra', Baseline]] as const).map(([k, more, name, Icon]) => (
+        <span key={k} className="rp-ink">
+          {B(`${name} (el último color; otra vez lo quita)`, <span className="rp-ink-ic"><Icon /><i style={{ background: colorOf(k, ink[k]) }} /></span>, k)}
+          {B(`${name}: elegir color`, <ChevronDown />, more)}
+        </span>
+      ))}
       {B('Ficha o recuadro: atención, advertencia, cita, código, estados…', <Tag />, 'tag')}
       {!compact && (
         <>
@@ -471,7 +476,7 @@ const MarkdownHelp: React.FC<{ math: boolean }> = ({ math }) => {
         <Type className="w-3 h-3 mt-px text-[var(--rp-primary)] shrink-0" />
         <span>
           Markdown, el formato de ChatGPT, Claude o Gemini: <C>**negrita**</C> <C>*cursiva*</C> <C>++subrayado++</C>{' '}
-          <C>~~tachado~~</C> <C>==resaltado==</C>, <C>## Título</C>, <C>- viñeta</C>, <C>1. numerada</C>, <C>- [x] tarea</C>,{' '}
+          <C>~~tachado~~</C> <C>==resaltado==</C> <C>{'=={!verde} resaltado=='}</C> <C>{'<color=rojo>letra</color>'}</C>, <C>## Título</C>, <C>- viñeta</C>, <C>1. numerada</C>, <C>- [x] tarea</C>,{' '}
           <C>&gt; cita</C>, <C>{'=={!atencion} ficha=='}</C>, recuadros con <C>&gt; [!advertencia]</C>, tablas con <C>| a | b |</C>.
         </span>
       </div>
@@ -577,7 +582,7 @@ export const RichEditor: React.FC<{
       const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r);
     }
     // Ficha a la que se le borró todo el texto: se va con su ícono
-    el.querySelectorAll('mark[data-tag]').forEach((m) => { if (!(m.textContent || '').replace(/\u200b/g, '')) m.remove(); });
+    el.querySelectorAll('mark,span[data-color]').forEach((m) => { if (!(m.textContent || '').replace(/\u200b/g, '')) m.remove(); });
     const md = htmlToMd(el, true);
     lastMd.current = md;
     el.classList.toggle('is-empty', !md.trim() && !el.querySelector('table,hr,[data-md-raw]'));
@@ -617,6 +622,44 @@ export const RichEditor: React.FC<{
   /* ---- Referencias: lista de fotos, figuras y tablas del informe para citarlas ---- */
   const [refPop, setRefPop] = useState<DOMRect | null>(null);
   const refSel = useRef<{ range?: Range; pos?: number } | null>(null);
+
+  /* ---- Resaltador y color de letra ---- */
+  const [ink, setInk] = useState<Record<PaintKind, string>>(() => ({ mark: lastColor('mark'), color: lastColor('color') }));
+  const [inkPop, setInkPop] = useState<{ kind: PaintKind; rect: DOMRect; cur?: string } | null>(null);
+  const inkSel = useRef<Range | null>(null);
+  const editorRange = () => {
+    const sel = getSelection();
+    return sel?.rangeCount && ref.current?.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0).cloneRange() : null;
+  };
+  const applyInk = (kind: PaintKind, key: string | null, at: Range | null) => {
+    setInkPop(null);
+    if (key) { setInk((c) => ({ ...c, [kind]: key })); saveLastColor(kind, key); }
+    if (view === 'code') {
+      const ta = taRef.current;
+      if (!ta) return;
+      const re = kind === 'mark' ? /==(?:\{!#?[\p{L}\d]+\} ?)?/gu : /<\/?color(?:=[^>]*)?>/g;
+      let a = ta.selectionStart, b = ta.selectionEnd;
+      // Las marcas que rodean justo lo seleccionado entran en el cambio
+      const open = (kind === 'mark' ? /==(?:\{!#?[\p{L}\d]+\} ?)?$/u : /<color=[^>]*>$/).exec(value.slice(0, a));
+      if (open && b > a && value.startsWith(closeOf(kind), b) && !(key && open[0] === openOf(kind, key))) { a -= open[0].length; b += closeOf(kind).length; }
+      const picked = value.slice(a, b);
+      // Con otro color puesto adentro de lo seleccionado, primero se lo saca
+      if (!key || (re.test(picked) && !picked.startsWith(openOf(kind, key)))) {
+        const bare = picked.replace(re, '');
+        const next = key ? openOf(kind, key) + bare + closeOf(kind) : bare;
+        onChange(value.slice(0, a) + next + value.slice(b));
+        setSel(ta, a, a + next.length);
+      } else wrapSelection(ta, value, onChange, openOf(kind, key), closeOf(kind));
+      return;
+    }
+    const root = ref.current;
+    if (!root) return;
+    root.focus();
+    let r = at;
+    if (!r || !root.contains(r.startContainer)) { r = document.createRange(); r.selectNodeContents(root.lastElementChild ?? root); r.collapse(false); }
+    paint(root, r, kind, key);
+    emit();
+  };
 
   /* ---- Fichas y recuadros ---- */
   const [tagPop, setTagPop] = useState<{ rect: DOMRect; mode: 'tag' | 'box'; canTag: boolean; canBox: boolean; cur?: string } | null>(null);
@@ -751,6 +794,17 @@ export const RichEditor: React.FC<{
 
   const onAction = (a: Action, at?: DOMRect) => {
     if (a === 'tag') { if (at) openTags(at); return; }
+    if (a === 'mark' || a === 'color') {
+      const r = view === 'code' ? null : editorRange();
+      applyInk(a, r && paintAt(r, a) === ink[a] ? null : ink[a], r);
+      return;
+    }
+    if (a === 'markPick' || a === 'colorPick') {
+      const kind = a === 'markPick' ? 'mark' : 'color';
+      inkSel.current = view === 'code' ? null : editorRange();
+      if (at) setInkPop({ kind, rect: at, cur: inkSel.current ? paintAt(inkSel.current, kind) : undefined });
+      return;
+    }
     if (a === 'ref') {
       if (view === 'code') refSel.current = { pos: taRef.current?.selectionStart ?? value.length };
       else {
@@ -1011,6 +1065,7 @@ export const RichEditor: React.FC<{
           })()}
         </UiPop>
       )}
+      {inkPop && <ColorPop kind={inkPop.kind} rect={inkPop.rect} current={inkPop.cur} onClose={() => setInkPop(null)} onPick={(k) => applyInk(inkPop.kind, k, inkSel.current)} />}
       {tagPop && (
         <UiPop anchor={tagPop.rect} onClose={() => setTagPop(null)} className="rp-tag-pop">
           <div className="rp-tag-mode" onMouseDown={(e) => e.preventDefault()}>
@@ -1068,7 +1123,7 @@ export const RichEditor: React.FC<{
       {/* La barra vive fija en pantalla, sobre el panel de edición (no se pierde al desplazarse) */}
       <EditDock slot="format">
         <div className="rp-fmt-bar ui-glass" role="toolbar" aria-label="Formato de texto" onMouseDown={(e) => e.preventDefault()}>
-          <FormatButtons onAction={onAction} compact={compact} math={math} />
+          <FormatButtons onAction={onAction} compact={compact} math={math} ink={ink} />
           {onSplit && (
             <>
               <span className="ui-tb-sep" />
