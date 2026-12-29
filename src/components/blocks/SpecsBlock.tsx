@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { SpecItem } from '../../types';
 import { Plus, CheckCircle2, BadgeCheck, Clock, AlertCircle, XCircle } from 'lucide-react';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
-import { EditDock, DockButton } from '../EditDock';
+import { EditDock, DockButton, DockColumns } from '../EditDock';
 import {
   EditableCell, PillSelectCell, PillOption, StatusPill, useRowOps, NumHeader, CodeCell, RowMenuFor, BulkBar, TableHint, newRowId,
   useColumnSort, SortHeader,
@@ -13,6 +13,14 @@ import { CsvField, normalizeText } from '../../utils/csv';
 
 type SpecStatus = SpecItem['resultOrStatus'];
 const SPEC_STATUSES: SpecStatus[] = ['Conforme', 'Aprobado', 'En ensayo', 'Observado', 'No conforme'];
+
+const SPEC_COLS = [
+  { key: 'item', label: 'Ítem', w: 9 },
+  { key: 'description', label: 'Descripción', w: 33 },
+  { key: 'specification', label: 'Especificación', w: 23 },
+  { key: 'status', label: 'Estado', w: 14 },
+  { key: 'notes', label: 'Observaciones', w: 21 },
+];
 
 type SortKey = 'description' | 'specification' | 'resultOrStatus' | 'notes';
 
@@ -47,6 +55,8 @@ interface SpecsBlockProps {
   onToggleShowTitle?: () => void;
   onUpdateItems?: (items: SpecItem[]) => void;
   onStartEditing?: () => void;
+  hiddenCols?: string[];
+  onChangeColumns?: (hidden: string[] | undefined) => void;
 }
 
 
@@ -90,7 +100,13 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
   onToggleShowTitle,
   onUpdateItems,
   onStartEditing,
+  hiddenCols,
+  onChangeColumns,
 }) => {
+  // El Ítem lleva la selección y el menú de fila: editando se ve siempre
+  const show = (k: string) => !hiddenCols?.includes(k) || (k === 'item' && isEditing);
+  const cols = SPEC_COLS.filter((c) => c.key === 'description' || show(c.key));
+  const descW = 100 - cols.reduce((a, c) => a + (c.key === 'description' ? 0 : c.w), 0);
 
   // Datos de ejemplo solo si el bloque nunca tuvo ítems; una tabla vaciada a mano queda vacía.
   const currentItems = items ?? DEFAULT_SPEC_ITEMS;
@@ -190,6 +206,7 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
               } : null)}
               onImport={(rows, mode) => update(mode === 'append' ? [...currentItems, ...rows] : rows)}
             />
+            <DockColumns columns={SPEC_COLS.filter((c) => c.key !== 'description')} hidden={hiddenCols} onChange={onChangeColumns} />
           </EditDock>
           <TableHint sortable first="Ítem" />
           <BulkBar ops={ops} noun={['ítem', 'ítems']} masculine />
@@ -201,24 +218,20 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
       <div className="nt-wrap rp-table">
         <table className={`nt-tbl${isEditing ? ' nt-editing' : ''}`}>
           <colgroup>
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '33%' }} />
-            <col style={{ width: '23%' }} />
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '21%' }} />
+            {cols.map((c) => <col key={c.key} style={{ width: `${c.key === 'description' ? descW : c.w}%` }} />)}
           </colgroup>
           <thead>
             <tr>
-              <th><NumHeader ops={ops} isEditing={isEditing} count={currentItems.length} label="Ítem" /></th>
+              {show('item') && <th style={hiddenCols?.includes('item') ? { opacity: 0.4 } : undefined}><NumHeader ops={ops} isEditing={isEditing} count={currentItems.length} label="Ítem" /></th>}
               <th className="left">{sh('description', 'Descripción / Material / Ensayo')}</th>
-              <th className="left">{sh('specification', 'Especificación / Norma')}</th>
-              <th>{sh('resultOrStatus', 'Estado / Dictamen')}</th>
-              <th className="left">{sh('notes', 'Observaciones / Registro')}</th>
+              {show('specification') && <th className="left">{sh('specification', 'Especificación / Norma')}</th>}
+              {show('status') && <th>{sh('resultOrStatus', 'Estado / Dictamen')}</th>}
+              {show('notes') && <th className="left">{sh('notes', 'Observaciones / Registro')}</th>}
             </tr>
           </thead>
           <tbody>
             {currentItems.length === 0 && (
-              <tr><td colSpan={5} className="nt-empty">Sin ítems de ensayo. Agregalos desde el panel de edición.</td></tr>
+              <tr><td colSpan={cols.length} className="nt-empty">Sin ítems de ensayo. Agregalos desde el panel de edición.</td></tr>
             )}
             {shownItems.map(({ item, idx }) => (
               <tr
@@ -227,26 +240,26 @@ export const SpecsBlock: React.FC<SpecsBlockProps> = ({
                 className={`${ops.selected.has(item.id) ? 'row-selected ' : ''}${ops.dragOverId === item.id ? 'drag-over' : ''}`}
                 {...ops.dragProps(item.id)}
               >
-                <CodeCell ops={ops} id={item.id} index={idx} isEditing={isEditing} value={item.item}
+                {show('item') && <CodeCell ops={ops} id={item.id} index={idx} isEditing={isEditing} value={item.item}
                   onOpenMenu={(rect) => setMenu({ rowId: item.id, index: idx, rect })}
-                  onCommit={(v) => handleItemChange(item.id, { item: v })} />
+                  onCommit={(v) => handleItemChange(item.id, { item: v })} />}
                 <td className="nt-main">
                   <EditableCell value={item.description} row={idx} col={1} isEditing={isEditing} multiline
                     placeholder="Material o ensayo…" onCommit={(v) => handleItemChange(item.id, { description: v })} />
                 </td>
-                <td className="nt-soft" style={{ fontFamily: 'var(--rp-font-num)' }}>
+                {show('specification') && <td className="nt-soft" style={{ fontFamily: 'var(--rp-font-num)' }}>
                   <EditableCell value={item.specification} row={idx} col={2} isEditing={isEditing} multiline
                     placeholder="Especificación / norma…" onCommit={(v) => handleItemChange(item.id, { specification: v })} />
-                </td>
-                <td style={{ textAlign: 'center' }}>
+                </td>}
+                {show('status') && <td style={{ textAlign: 'center' }}>
                   <PillSelectCell value={item.resultOrStatus} options={statusOptions} isEditing={isEditing}
                     row={idx} col={3} caption="Estado / Dictamen"
                     onChange={(v) => handleItemChange(item.id, { resultOrStatus: v })} />
-                </td>
-                <td className="nt-soft">
+                </td>}
+                {show('notes') && <td className="nt-soft">
                   <EditableCell value={item.notes || ''} row={idx} col={4} isEditing={isEditing} multiline
                     emptyText="-" placeholder="Observaciones…" onCommit={(v) => handleItemChange(item.id, { notes: v })} />
-                </td>
+                </td>}
               </tr>
             ))}
           </tbody>

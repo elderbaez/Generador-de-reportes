@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Plus, Search, Clock, Loader, Hourglass, CheckCircle2, AlertCircle } from 'lucide-react';
 import { PendingItem, ImpactLevel, PendingStatus } from '../../types';
 import { SectionHeaderBanner } from '../SectionHeaderBanner';
-import { EditDock, DockButton } from '../EditDock';
+import { EditDock, DockButton, DockColumns } from '../EditDock';
 import { CsvImportButton } from '../table/CsvImport';
 import { CsvField, normalizeText } from '../../utils/csv';
 import type { BlockPart } from '../../utils/photoPagination';
@@ -43,6 +43,15 @@ const PENDING_CSV_FIELDS: CsvField[] = [
   { key: 'status', label: 'Estado', keywords: ['estado', 'situacion actual', 'status'] },
 ];
 
+const PENDING_COLS = [
+  { key: 'num', label: 'N.º', w: 7 },
+  { key: 'description', label: 'Descripción', w: 37 },
+  { key: 'responsible', label: 'Responsable', w: 17 },
+  { key: 'deadline', label: 'Plazo', w: 11 },
+  { key: 'impact', label: 'Impacto', w: 11 },
+  { key: 'status', label: 'Estado', w: 17 },
+];
+
 type SortKey = 'description' | 'responsible' | 'deadline' | 'impact' | 'status';
 const IMPACT_RANK: Record<string, number> = { 'CRÍTICO': 0, 'ALTO': 1, 'MEDIO': 2, 'BAJO': 3 };
 const STATUS_RANK: Record<string, number> = Object.fromEntries(STATUS_DEF.map(([v], i) => [v, i]));
@@ -61,6 +70,8 @@ interface PendingBoxBlockProps {
   onToggleShowTitle?: () => void;
   onUpdatePendings?: (pendings: PendingItem[]) => void;
   onStartEditing?: () => void;
+  hiddenCols?: string[];
+  onChangeColumns?: (hidden: string[] | undefined) => void;
 }
 
 export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
@@ -76,7 +87,14 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
   onToggleShowTitle,
   onUpdatePendings,
   onStartEditing,
+  hiddenCols,
+  onChangeColumns,
 }) => {
+  // El N.º lleva la selección y el menú de fila: editando se ve siempre
+  const show = (k: string) => !hiddenCols?.includes(k) || (k === 'num' && isEditing);
+  const cols = PENDING_COLS.filter((c) => c.key === 'description' || show(c.key));
+  // Lo que dejan las columnas ocultas lo toma la descripción
+  const descW = 100 - cols.reduce((a, c) => a + (c.key === 'description' ? 0 : c.w), 0);
   const rootRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ rowId: string; index: number; rect: DOMRect } | null>(null);
 
@@ -158,6 +176,7 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
               } : null)}
               onImport={(rows, mode) => update(mode === 'append' ? [...pendings, ...rows] : rows)}
             />
+            <DockColumns columns={PENDING_COLS.filter((c) => c.key !== 'description')} hidden={hiddenCols} onChange={onChangeColumns} />
           </EditDock>
           <TableHint sortable />
           <BulkBar ops={ops} />
@@ -168,26 +187,21 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
         className="nt-wrap rp-table">
         <table className={`nt-tbl${isEditing ? ' nt-editing' : ''}`}>
           <colgroup>
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '37%' }} />
-            <col style={{ width: '17%' }} />
-            <col style={{ width: '11%' }} />
-            <col style={{ width: '11%' }} />
-            <col style={{ width: '17%' }} />
+            {cols.map((c) => <col key={c.key} style={{ width: `${c.key === 'description' ? descW : c.w}%` }} />)}
           </colgroup>
           <thead>
             <tr>
-              <th><NumHeader ops={ops} isEditing={isEditing} count={pendings.length} /></th>
+              {show('num') && <th style={hiddenCols?.includes('num') ? { opacity: 0.4 } : undefined}><NumHeader ops={ops} isEditing={isEditing} count={pendings.length} /></th>}
               <th className="left">{sh('description', 'Descripción de la Situación / Pendencia')}</th>
-              <th className="left">{sh('responsible', 'Responsable')}</th>
-              <th>{sh('deadline', 'Plazo')}</th>
-              <th>{sh('impact', 'Impacto')}</th>
-              <th>{sh('status', 'Estado')}</th>
+              {show('responsible') && <th className="left">{sh('responsible', 'Responsable')}</th>}
+              {show('deadline') && <th>{sh('deadline', 'Plazo')}</th>}
+              {show('impact') && <th>{sh('impact', 'Impacto')}</th>}
+              {show('status') && <th>{sh('status', 'Estado')}</th>}
             </tr>
           </thead>
           <tbody>
             {pendings.length === 0 ? (
-              <tr><td colSpan={6} className="nt-empty">No hay pendencias registradas.</td></tr>
+              <tr><td colSpan={cols.length} className="nt-empty">No hay pendencias registradas.</td></tr>
             ) : rows.map(({ p, idx }) => (
               <tr
                 key={p.id}
@@ -195,29 +209,29 @@ export const PendingBoxBlock: React.FC<PendingBoxBlockProps> = ({
                 className={`${ops.selected.has(p.id) ? 'row-selected ' : ''}${ops.dragOverId === p.id ? 'drag-over' : ''}`}
                 {...ops.dragProps(p.id)}
               >
-                <NumCell ops={ops} id={p.id} index={idx} isEditing={isEditing}
-                  onOpenMenu={(rect) => setMenu({ rowId: p.id, index: idx, rect })} />
+                {show('num') && <NumCell ops={ops} id={p.id} index={idx} isEditing={isEditing}
+                  onOpenMenu={(rect) => setMenu({ rowId: p.id, index: idx, rect })} />}
                 <td>
                   <EditableCell value={p.description} row={idx} col={0} isEditing={isEditing} multiline
                     placeholder="Describir la pendencia…" onCommit={(v) => change(p.id, { description: v })} />
                 </td>
-                <td className="nt-main">
+                {show('responsible') && <td className="nt-main">
                   <SuggestCell value={p.responsible} row={idx} col={1} isEditing={isEditing}
                     suggestions={responsibles} caption="Responsables"
                     onCommit={(v) => change(p.id, { responsible: v })} />
-                </td>
-                <td className="nt-soft" style={{ textAlign: 'center', fontFamily: 'var(--rp-font-num)' }}>
+                </td>}
+                {show('deadline') && <td className="nt-soft" style={{ textAlign: 'center', fontFamily: 'var(--rp-font-num)' }}>
                   <EditableCell value={p.deadline} row={idx} col={2} isEditing={isEditing}
                     placeholder="dd/mm/aaaa" onCommit={(v) => change(p.id, { deadline: v })} />
-                </td>
-                <td style={{ textAlign: 'center' }}>
+                </td>}
+                {show('impact') && <td style={{ textAlign: 'center' }}>
                   <PillSelectCell value={p.impact} options={IMPACT} isEditing={isEditing} row={idx} col={3}
                     caption="Impacto" onChange={(v) => change(p.id, { impact: v })} />
-                </td>
-                <td style={{ textAlign: 'center' }}>
+                </td>}
+                {show('status') && <td style={{ textAlign: 'center' }}>
                   <PillSelectCell value={p.status} options={STATUS} isEditing={isEditing} row={idx} col={4}
                     caption="Estado" onChange={(v) => change(p.id, { status: v })} />
-                </td>
+                </td>}
               </tr>
             ))}
           </tbody>

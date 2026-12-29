@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   Bold, Italic, Underline, Strikethrough, Highlighter, Heading2, List, ListOrdered, TextQuote, Code, Table, Sigma,
-  Eye, CodeXml, Check, Trash2, Type, Scissors, Hash, Workflow, Link2,
+  Eye, CodeXml, Check, Trash2, Type, Scissors, Hash, Workflow, Link2, Tag,
 } from 'lucide-react';
 import { RichText, parseBlocks } from './RichText';
 import { MathFormula, loadKatex, katexReady, hasMath } from './MathText';
@@ -12,6 +12,7 @@ import { UiPop } from './UiPop';
 import { getRefCatalog, RefItem } from '../utils/refs';
 import { VarInfo } from '../utils/fields';
 import { mentionItems as sharedMentionItems, MentionRow } from './MentionLayer';
+import { MD_TAGS, MdTag, calloutClass, mdTagOf, tagClass, type MdTagDef } from './MdTag';
 import './formula-input.css';
 import { isSampleText, selectAllOnEnter } from '../utils/samples';
 import { TableTools, TableToolsHandle, TableSizePicker } from './TableTools';
@@ -30,7 +31,7 @@ import './rich-text.css';
 
 export type EditView = 'visual' | 'code';
 type Change = (value: string) => void;
-type Action = 'bold' | 'italic' | 'underline' | 'strike' | 'mark' | 'heading' | 'ul' | 'ol' | 'quote' | 'table' | 'code' | 'math' | 'diagram' | 'ref';
+type Action = 'bold' | 'italic' | 'underline' | 'strike' | 'mark' | 'heading' | 'ul' | 'ol' | 'quote' | 'table' | 'code' | 'math' | 'diagram' | 'ref' | 'tag';
 
 const VIEW_KEY = 'rp-text-view';
 const readView = (): EditView => {
@@ -180,6 +181,125 @@ function toggleInlineTag(root: HTMLElement, tag: 'mark' | 'code') {
   sel.addRange(r);
 }
 
+/* ---- Fichas y recuadros (ver MdTag) ---- */
+
+const elOf = (n: Node | null) => (n && (n.nodeType === 1 ? (n as HTMLElement) : n.parentElement)) as HTMLElement | null;
+/** Bloque de primer nivel del editor que contiene al nodo */
+const topBlock = (root: HTMLElement, n: Node): HTMLElement | null => {
+  let x: Node | null = n;
+  while (x && x.parentNode !== root) x = x.parentNode;
+  return x as HTMLElement | null;
+};
+const selectIn = (el: Node) => {
+  el.normalize();
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  const icon = el.firstChild;
+  // Desde el texto (no desde el ícono): al escribir encima, el navegador conserva la ficha
+  if (icon?.nodeName.toLowerCase() === 'svg') {
+    const t = icon.nextSibling;
+    if (t?.nodeType === 3) r.setStart(t, 0); else r.setStartAfter(icon);
+  }
+  const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r);
+};
+const unwrapEl = (el: HTMLElement) => {
+  el.querySelector(':scope > svg, :scope > .rp-md-co-ic')?.remove();
+  const kids = Array.from(el.childNodes);
+  el.replaceWith(...kids);
+  return kids;
+};
+const iconHtml = (t: MdTagDef) => renderToStaticMarkup(<MdTag tag={t}>{null}</MdTag>).replace(/^<mark[^>]*>|<\/mark>$/g, '');
+
+/** Pone la ficha en lo seleccionado; la misma ficha otra vez la quita, otra la cambia */
+function applyTag(root: HTMLElement, range: Range, t: MdTagDef) {
+  const found = elOf(range.startContainer)?.closest('mark[data-tag]') as HTMLElement | null;
+  if (found && root.contains(found)) {
+    if (found.dataset.tag === t.key) { unwrapEl(found); return; }
+    found.querySelector(':scope > svg')?.remove();
+    found.insertAdjacentHTML('afterbegin', iconHtml(t));
+    found.className = tagClass(t);
+    found.dataset.tag = t.key;
+    selectIn(found);
+    return;
+  }
+  // Los espacios de los bordes quedan afuera
+  const s = range.toString();
+  if (range.startContainer === range.endContainer && range.startContainer.nodeType === 3 && s.trim()) {
+    range.setStart(range.startContainer, range.startOffset + (s.length - s.trimStart().length));
+    range.setEnd(range.endContainer, range.endOffset - (s.length - s.trimEnd().length));
+  }
+  const el = document.createElement('mark');
+  el.className = tagClass(t);
+  el.dataset.tag = t.key;
+  if (s.trim()) {
+    el.appendChild(range.extractContents());
+    // Una ficha no va adentro de otra ni de un resaltado
+    el.querySelectorAll('mark').forEach((m) => unwrapEl(m as HTMLElement));
+  } else el.textContent = t.label;
+  el.insertAdjacentHTML('afterbegin', iconHtml(t));
+  range.insertNode(el);
+  // Un lugar después de la ficha para seguir escribiendo afuera
+  if (!el.nextSibling?.textContent) el.after(document.createTextNode('\u00a0'));
+  selectIn(el);
+}
+
+/** Encierra en un recuadro los párrafos seleccionados (o lo quita, o cambia su tipo) */
+function applyCallout(root: HTMLElement, range: Range, t: MdTagDef) {
+  const icon = () => (t.icon ? `<span class="rp-md-co-ic" contenteditable="false">${iconHtml(t)}</span>` : '');
+  const found = elOf(range.startContainer)?.closest('blockquote[data-tag]') as HTMLElement | null;
+  if (found && root.contains(found)) {
+    if (found.dataset.tag === t.key) { unwrapEl(found); return; }
+    found.querySelector(':scope > .rp-md-co-ic')?.remove();
+    found.insertAdjacentHTML('afterbegin', icon());
+    found.className = calloutClass(t);
+    found.dataset.tag = t.key;
+    return;
+  }
+  let a = topBlock(root, range.startContainer), b = topBlock(root, range.endContainer);
+  if (!a || a.nodeType !== 1) {
+    const p = document.createElement('p');
+    p.className = 'rp-md-p';
+    if (a) { a.replaceWith(p); p.appendChild(a); } else { p.innerHTML = '<br>'; root.appendChild(p); }
+    if (b === a || !b) b = p;
+    a = p;
+  }
+  // Selección que termina justo al empezar el bloque siguiente: ese no entra
+  if (b && b !== a && range.endOffset === 0 && b.previousSibling && b.contains(range.endContainer)) {
+    const pre = document.createRange(); pre.setStart(b, 0); pre.setEnd(range.endContainer, range.endOffset);
+    if (!pre.toString()) b = b.previousSibling as HTMLElement;
+  }
+  const box = document.createElement('blockquote');
+  box.className = calloutClass(t);
+  box.dataset.tag = t.key;
+  a.before(box);
+  for (let n: Node | null = a; n;) {
+    const next: Node | null = n === b ? null : n.nextSibling;
+    box.appendChild(n);
+    n = next;
+  }
+  // Una cita común pasa a ser el recuadro, no queda una adentro de otro
+  box.querySelectorAll(':scope > blockquote').forEach((q) => {
+    const el = q as HTMLElement;
+    const kids = unwrapEl(el);
+    if (!kids.some((k) => k.nodeType === 1 && /^(P|UL|OL|H\d|DIV|PRE)$/.test(k.nodeName))) {
+      const p = document.createElement('p'); p.className = 'rp-md-p';
+      kids[0]?.before(p); p.append(...kids);
+    }
+  });
+  if (!(box.textContent || '').trim()) {
+    const p = box.querySelector('p') ?? box.appendChild(document.createElement('p'));
+    p.className = 'rp-md-p';
+    p.textContent = 'Texto del recuadro';
+  }
+  const last = box.lastElementChild!, first = box.firstElementChild!;
+  box.insertAdjacentHTML('afterbegin', icon());
+  if (!box.nextSibling) box.insertAdjacentHTML('afterend', '<p class="rp-md-p"><br></p>');
+  const r = document.createRange();
+  r.setStart(first, 0);
+  r.setEnd(last, last.childNodes.length);
+  const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r);
+}
+
 function currentBlock(root: HTMLElement): Element | null {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount) return null;
@@ -298,6 +418,7 @@ const FormatButtons: React.FC<{ onAction: (a: Action, at?: DOMRect) => void; com
       {B('Subrayado (Ctrl+U)', <Underline />, 'underline')}
       {B('Tachado', <Strikethrough />, 'strike')}
       {B('Resaltado', <Highlighter />, 'mark')}
+      {B('Ficha o recuadro: atención, advertencia, cita, código, estados…', <Tag />, 'tag')}
       {!compact && (
         <>
           <span className="ui-tb-sep" />
@@ -332,7 +453,7 @@ const MarkdownHelp: React.FC<{ math: boolean }> = ({ math }) => {
         <span>
           Markdown, el formato de ChatGPT, Claude o Gemini: <C>**negrita**</C> <C>*cursiva*</C> <C>++subrayado++</C>{' '}
           <C>~~tachado~~</C> <C>==resaltado==</C>, <C>## Título</C>, <C>- viñeta</C>, <C>1. numerada</C>, <C>- [x] tarea</C>,{' '}
-          <C>&gt; cita</C>, tablas con <C>| a | b |</C>.
+          <C>&gt; cita</C>, <C>{'=={!atencion} ficha=='}</C>, recuadros con <C>&gt; [!advertencia]</C>, tablas con <C>| a | b |</C>.
         </span>
       </div>
       <div className="flex items-start gap-1.5">
@@ -429,6 +550,8 @@ export const RichEditor: React.FC<{
       const r = document.createRange(); r.setStart(el.firstChild!, 0); r.collapse(true);
       const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r);
     }
+    // Ficha a la que se le borró todo el texto: se va con su ícono
+    el.querySelectorAll('mark[data-tag]').forEach((m) => { if (!(m.textContent || '').replace(/\u200b/g, '')) m.remove(); });
     const md = htmlToMd(el, true);
     lastMd.current = md;
     el.classList.toggle('is-empty', !md.trim() && !el.querySelector('table,hr,[data-md-raw]'));
@@ -468,6 +591,53 @@ export const RichEditor: React.FC<{
   /* ---- Referencias: lista de fotos, figuras y tablas del informe para citarlas ---- */
   const [refPop, setRefPop] = useState<DOMRect | null>(null);
   const refSel = useRef<{ range?: Range; pos?: number } | null>(null);
+
+  /* ---- Fichas y recuadros ---- */
+  const [tagPop, setTagPop] = useState<{ rect: DOMRect; mode: 'tag' | 'box'; canTag: boolean; canBox: boolean; cur?: string } | null>(null);
+  const tagSel = useRef<Range | null>(null);
+  const openTags = (rect: DOMRect) => {
+    if (view === 'code') { setTagPop({ rect, mode: 'tag', canTag: true, canBox: !compact }); return; }
+    const root = ref.current, sel = getSelection();
+    const r = sel && sel.rangeCount && root?.contains(sel.getRangeAt(0).startContainer) ? sel.getRangeAt(0).cloneRange() : null;
+    tagSel.current = r;
+    if (!r || !root) { setTagPop({ rect, mode: 'tag', canTag: true, canBox: !compact }); return; }
+    const at = elOf(r.startContainer);
+    const inTag = at?.closest('mark[data-tag]') as HTMLElement | null, inBox = at?.closest('blockquote[data-tag]') as HTMLElement | null;
+    const block = (n: Node) => elOf(n)?.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,pre') ?? topBlock(root, n);
+    // Varios párrafos o uno entero y largo: recuadro. Unas palabras: ficha
+    const many = block(r.startContainer) !== block(r.endContainer);
+    const whole = !many && r.toString().trim().length > 60 && r.toString().trim() === (block(r.startContainer)?.textContent || '').trim();
+    const canBox = !compact && !at?.closest('table');
+    const mode = inTag ? 'tag' : canBox && (many || whole || (inBox && r.collapsed)) ? 'box' : 'tag';
+    setTagPop({ rect, mode, canTag: !many, canBox, cur: (mode === 'tag' ? inTag : inBox)?.dataset.tag });
+  };
+  const pickTag = (t: MdTagDef) => {
+    const mode = tagPop?.mode;
+    setTagPop(null);
+    if (view === 'code') {
+      const ta = taRef.current;
+      if (!ta) return;
+      if (mode === 'tag') { wrapSelection(ta, value, onChange, `=={!${t.key}} `, '==', t.label); return; }
+      const a = value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+      let b = value.indexOf('\n', ta.selectionEnd);
+      if (b < 0) b = value.length;
+      const body = (value.slice(a, b).trim() || 'Texto del recuadro').split('\n').map((l) => (l ? `> ${l}` : '>')).join('\n');
+      const pre = a && !value.slice(0, a).endsWith('\n\n') ? '\n' : '', post = b < value.length && !value.slice(b).startsWith('\n\n') ? '\n' : '';
+      const box = `${pre}> [!${t.key}]\n${body}${post}`;
+      onChange(value.slice(0, a) + box + value.slice(b));
+      setSel(ta, a + pre.length, a + box.length - post.length);
+      return;
+    }
+    const root = ref.current;
+    if (!root) return;
+    root.focus();
+    const sel = getSelection();
+    let r = tagSel.current;
+    if (!r || !root.contains(r.startContainer)) { r = document.createRange(); r.selectNodeContents(root.lastElementChild ?? root); r.collapse(false); }
+    sel?.removeAllRanges(); sel?.addRange(r);
+    if (mode === 'box') applyCallout(root, r, t); else applyTag(root, r, t);
+    emit();
+  };
   const insertRef = (it: RefItem) => {
     const token = `[[ref:${it.id}]]`;
     setRefPop(null);
@@ -554,6 +724,7 @@ export const RichEditor: React.FC<{
   };
 
   const onAction = (a: Action, at?: DOMRect) => {
+    if (a === 'tag') { if (at) openTags(at); return; }
     if (a === 'ref') {
       if (view === 'code') refSel.current = { pos: taRef.current?.selectionStart ?? value.length };
       else {
@@ -735,6 +906,41 @@ export const RichEditor: React.FC<{
         return;
       }
     }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      const sel = getSelection(), n = sel?.anchorNode ?? null;
+      // Renglón vacío al final de un recuadro: Enter sale de él
+      const box = elOf(n)?.closest('blockquote[data-tag]');
+      const p = elOf(n)?.closest('p');
+      if (box && p && p.parentElement === box && p === box.lastElementChild && !(p.textContent || '').trim() && (box.textContent || '').trim()) {
+        e.preventDefault();
+        box.after(p);
+        const r = document.createRange(); r.setStart(p, 0); r.collapse(true);
+        sel?.removeAllRanges(); sel?.addRange(r);
+        emit();
+        return;
+      }
+      // Al final de una ficha: el renglón nuevo empieza sin ella
+      const tag = elOf(n)?.closest('mark[data-tag]');
+      if (tag && sel?.isCollapsed && sel.rangeCount) {
+        const rest = document.createRange();
+        rest.selectNodeContents(tag);
+        rest.setStart(sel.anchorNode!, sel.anchorOffset);
+        const block = tag.closest('p,h4,h5,h6');
+        const tail = document.createRange();
+        if (!rest.toString() && block) {
+          tail.selectNodeContents(block); tail.setStartAfter(tag);
+          if (!tail.toString().trim()) {
+            e.preventDefault();
+            const np = document.createElement('p'); np.className = 'rp-md-p'; np.innerHTML = '<br>';
+            block.after(np);
+            const r = document.createRange(); r.setStart(np, 0); r.collapse(true);
+            sel.removeAllRanges(); sel.addRange(r);
+            emit();
+            return;
+          }
+        }
+      }
+    }
     // Ctrl+B/I/U los resuelve el navegador; el input avisa el cambio
   };
 
@@ -777,6 +983,28 @@ export const RichEditor: React.FC<{
               </div>
             ));
           })()}
+        </UiPop>
+      )}
+      {tagPop && (
+        <UiPop anchor={tagPop.rect} onClose={() => setTagPop(null)} className="rp-tag-pop">
+          <div className="rp-tag-mode" onMouseDown={(e) => e.preventDefault()}>
+            <button type="button" className={tagPop.mode === 'tag' ? 'on' : ''} disabled={!tagPop.canTag} title={tagPop.canTag ? 'En el renglón, sobre unas palabras' : 'La selección abarca varios párrafos'}
+              onClick={() => setTagPop({ ...tagPop, mode: 'tag', cur: undefined })}>Ficha en el renglón</button>
+            <button type="button" className={tagPop.mode === 'box' ? 'on' : ''} disabled={!tagPop.canBox} title="Alrededor de párrafos enteros"
+              onClick={() => setTagPop({ ...tagPop, mode: 'box', cur: undefined })}>Recuadro</button>
+          </div>
+          {([['aviso', 'Avisos'], ['estado', 'Estados'], ['impacto', 'Impacto']] as const).map(([g, name]) => (
+            <div key={g}>
+              <div className="ui-pop-caption">{name}</div>
+              <div className="rp-tag-list" onMouseDown={(e) => e.preventDefault()}>
+                {MD_TAGS.filter((t) => t.group === g).map((t) => (
+                  <button key={t.key} type="button" className={mdTagOf(tagPop.cur)?.key === t.key ? 'on' : ''} title={mdTagOf(tagPop.cur)?.key === t.key ? 'Quitar' : t.label} onClick={() => pickTag(t)}>
+                    <MdTag tag={t}>{t.label}</MdTag>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </UiPop>
       )}
       {!compact && <TableTools ref={tblRef} root={ref} onChanged={() => emit()} active={view === 'visual'} />}

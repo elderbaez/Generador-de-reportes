@@ -149,5 +149,5 @@ table.nt-editing tbody tr:focus-within .nt-row-tools { opacity: 1; pointer-event
 /* ---------- Fichas que pueden partirse en 2 líneas si no entran en la columna ---------- */
 .nt-pill-btn { max-width: 100%; }
 .nt-pill-txt { min-width: 0; }
-.nt-pill.status.wrap { white-space: normal; text-align: left; line-height: 1.2; max-width: 100%; }
+.nt-pill.status.wrap { white-space: normal; text-align: center; line-height: 1.2; max-width: 100%; }
 .nt-pill.status.wrap svg { align-self: center; }

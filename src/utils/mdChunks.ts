@@ -152,7 +152,7 @@ export function splitMdChunks(md: string): MdChunk[] {
       first = false;
     }
   }
-  return raw.map((c) => ({ ...c, key: hash(c.kind + '|' + (c.table?.role === 'row' ? c.table.head + '|' : '') + c.src) }));
+  return raw.map((c) => ({ ...c, key: hash(c.kind + '|' + (c.table ? c.table.opts : '') + (c.table?.role === 'row' ? c.table.head + '|' : '') + c.src) }));
 }
 
 /** Vuelve a unir un tramo de trozos en Markdown. */

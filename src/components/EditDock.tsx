@@ -98,6 +98,25 @@ export const DockSlider: React.FC<{
   </label>
 );
 
+/** Columnas de una tabla que se muestran u ocultan (la principal no se lista: siempre va) */
+export const DockColumns = <K extends string>({ columns, hidden, onChange }: {
+  columns: { key: K; label: string }[]; hidden?: string[]; onChange?: (hidden: string[] | undefined) => void;
+}) => (
+  <DockGroup label="Columnas">
+    <div className="dock-seg">
+      {columns.map(({ key, label }) => {
+        const off = !!hidden?.includes(key);
+        return (
+          <button key={key} type="button" className={off ? '' : 'on'} aria-pressed={!off} title={off ? `Mostrar «${label}»` : `Ocultar «${label}» (los datos no se borran)`}
+            onClick={() => { const n = off ? hidden!.filter((k) => k !== key) : [...(hidden ?? []), key]; onChange?.(n.length ? n : undefined); }}>
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  </DockGroup>
+);
+
 export const DockCheck: React.FC<{ label: string; checked: boolean; onChange: () => void }> = ({ label, checked, onChange }) => (
   <label className="dock-check">
     <input type="checkbox" checked={checked} onChange={onChange} />

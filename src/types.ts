@@ -483,6 +483,8 @@ export interface BlockConfig {
   hideZeroRubrics?: boolean;
   showChart?: boolean;
   pendingsItems?: PendingItem[];
+  /** Columnas ocultas en las tablas (pendencias, especificaciones, rubros). Los datos se conservan */
+  hiddenCols?: string[];
   weatherMode?: 'day' | 'week';
   weatherDay?: {
     morning: DayTurnWeather;

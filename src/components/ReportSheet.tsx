@@ -521,6 +521,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
         const blockRubrics = block.rubricsItems ?? rubrics;
         return (
           <SituationBlock
+            hiddenCols={block.hiddenCols}
+            onChangeColumns={(hiddenCols) => onUpdateBlockConfig?.(block.id, { hiddenCols })}
             part={textPartOf(block)}
             showContinuation={block.showContinuationTitle !== false}
             blockId={block.id}
@@ -548,6 +550,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
         const blockPendings = block.pendingsItems ?? pendings;
         return (
           <PendingBoxBlock
+            hiddenCols={block.hiddenCols}
+            onChangeColumns={(hiddenCols) => onUpdateBlockConfig?.(block.id, { hiddenCols })}
             part={textPartOf(block)}
             showContinuation={block.showContinuationTitle !== false}
             blockId={block.id}
@@ -683,6 +687,8 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
       case 'specs':
         return (
           <SpecsBlock
+            hiddenCols={block.hiddenCols}
+            onChangeColumns={(hiddenCols) => onUpdateBlockConfig?.(block.id, { hiddenCols })}
             part={textPartOf(block)}
             showContinuation={block.showContinuationTitle !== false}
             blockId={block.id}

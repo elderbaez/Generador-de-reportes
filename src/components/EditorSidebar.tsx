@@ -1093,7 +1093,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
 
                               {isText && (
                                 <div className="bg-slate-50 p-1.5 rounded border border-slate-200 text-[10px] text-slate-600 line-clamp-2">
-                                  {(block.textContent || '').replace(/<!--[\s\S]*?-->/g, '').trim() || 'Sin contenido de texto aún. Haz clic en el lápiz para escribir.'}
+                                  {(block.textContent || '').replace(/<!--[\s\S]*?-->/g, '').replace(/(^> ?)?\[!\p{L}+\]\n?|\{!\p{L}+\} ?/gmu, '').trim() || 'Sin contenido de texto aún. Haz clic en el lápiz para escribir.'}
                                 </div>
                               )}
                             </div>
