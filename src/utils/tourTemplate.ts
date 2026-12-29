@@ -92,6 +92,7 @@ function blocks(): BlockConfig[] {
 |---|---|
 | Empezar un informe | Botón **Nuevo**: elegís una plantilla con miniatura |
 | Cambiar algo | **Doble clic** sobre el módulo; **Listo** para terminar |
+| Volver atrás | **Ctrl+Z** deshace y **Ctrl+Y** rehace, en cualquier módulo |
 | Agregar un módulo | Pasá el mouse entre dos módulos y tocá **+ Insertar bloque aquí** |
 | Poner dos módulos lado a lado | Pasá el mouse por el costado de un módulo y tocá el **+** |
 | Cambiar el orden | Panel **Editar**, arrastrando los módulos de la lista |

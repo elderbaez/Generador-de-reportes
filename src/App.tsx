@@ -48,6 +48,7 @@ import { DEFAULT_DIAGRAM } from './components/blocks/DiagramBlock';
 import { exampleTasks } from './utils/gantt';
 import { exampleChart } from './utils/chart';
 import { setReportData, setReportProgress } from './utils/fields';
+import { useHistory } from './utils/history';
 import { reportProgress } from './utils/indicators';
 import { rowKey, rowMap, groupRows } from './utils/rows';
 import { splitItemNames } from './utils/rubrics';
@@ -225,6 +226,30 @@ export default function App() {
     setBlocks(m.blocks);
     setObservations(m.observations);
   }, [blocks, observations]);
+
+  // Deshacer y rehacer (Ctrl+Z / Ctrl+Y) sobre todo lo que se guarda en el informe
+  const history = useHistory(
+    { projectData, rubrics, pendings, photos, observations, blocks, photoColumns, photoHeightMm, theme, pageSetup },
+    (s) => {
+      setProjectData(s.projectData); setRubrics(s.rubrics); setPendings(s.pendings); setPhotos(s.photos);
+      setObservations(s.observations); setBlocks(s.blocks); setPhotoColumns(s.photoColumns); setPhotoHeightMm(s.photoHeightMm);
+      setTheme(s.theme); setPageSetup(s.pageSetup);
+      setInlineEditingBlockId((id) => (id && !s.blocks.some((b) => b.id === id) ? null : id));
+    },
+    {
+      // Con una ventana abierta, Ctrl+Z es de esa ventana (las de anotar tienen su propio historial)
+      blocked: () => isTemplateModalOpen || !!activeFreeFramingPhoto || !!shareView || !!document.querySelector('[role="dialog"],.pa-modal'),
+      isLoad: (from, to) => from.projectData !== to.projectData && !to.blocks.some((b) => from.blocks.includes(b)),
+      // Si lo que cambió es un solo módulo y no está a la vista, se lo muestra
+      onStep: (from, to) => {
+        const diff = to.blocks.filter((b) => !from.blocks.includes(b));
+        if (diff.length !== 1) return;
+        const el = document.querySelector(`[data-block-id="${CSS.escape(diff[0].id)}"]`);
+        const r = el?.getBoundingClientRect();
+        if (r && (r.bottom < 80 || r.top > window.innerHeight - 80)) el!.scrollIntoView({ block: 'center' });
+      },
+    },
+  );
 
   const handleSelectTemplate = (tplData: ReportTemplateData) => {
     if (tplData.projectData) setProjectData(tplData.projectData);
@@ -1227,6 +1252,7 @@ ${printArea.innerHTML}
         isThemeOpen={themeVisible}
         onToggleSpell={() => { setIsThemeOpen(false); setSpellOpen((v) => !v); }}
         isSpellOpen={spellOpen}
+        history={history}
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
       />
