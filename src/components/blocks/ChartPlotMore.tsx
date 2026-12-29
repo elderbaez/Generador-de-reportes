@@ -274,7 +274,7 @@ export const Gauges: React.FC<PlotProps> = ({ block, data, H, box }) => {
   const max = isPct(unit) && top <= 100 ? 100 : niceScale(0, Math.max(top, 0) || 1, 4).max;
   // Cuántos por renglón: los que dejan el medidor más grande
   const under = target != null ? 38 : 27;
-  const radius = (cols: number) => Math.min(box.w / cols / 2 - 10, H / Math.ceil(rows.length / cols) - under - 6, 95);
+  const radius = (cols: number) => Math.min(box.w / cols / 2 - 10, H / Math.ceil(rows.length / cols) - under - 6);
   const cols = rows.reduce((best, _, i) => (radius(i + 1) > radius(best) + 0.5 ? i + 1 : best), 1);
   const R = Math.max(12, radius(cols)), T = R * 0.24;
   const cw = box.w / cols, ch = H / Math.ceil(rows.length / cols);
@@ -307,7 +307,7 @@ export const Gauges: React.FC<PlotProps> = ({ block, data, H, box }) => {
                 const [x1, y1] = at(target / max, R + 3).split(' '), [x2, y2] = at(target / max, R - T - 3).split(' ');
                 return <line key={cls} x1={x1} y1={y1} x2={x2} y2={y2} className={cls} />;
               })}
-              <text x={cx} y={cy - 2} textAnchor="middle" className="rp-chart-total" style={{ fontSize: Math.min(R * 0.36, ((R - T) * 1.8) / Math.max(3, txt.length * 0.58)) }}>{txt}</text>
+              <text x={cx} y={cy - 2} textAnchor="middle" className="rp-chart-total" style={{ fontSize: Math.min(R * 0.36, ((R - T) * 1.62 * 100) / textW(txt, box.font, 100, 800)) }}>{txt}</text>
               <text x={cx - R + T / 2} y={cy + small + 3} textAnchor="middle" className="rp-chart-tick" style={{ fontSize: small }}>0</text>
               <text x={cx + R - T / 2} y={cy + small + 3} textAnchor="middle" className="rp-chart-tick" style={{ fontSize: small }}>{axisFormatter(max, max / 4)(max)}</text>
               <text x={cx} y={cy + 22} textAnchor="middle" className="rp-chart-lbl" style={{ fontWeight: 600 }}>{name}</text>
@@ -338,7 +338,7 @@ export const Rings: React.FC<PlotProps> = ({ block, data, H, box }) => {
     const cw = box.w / cols;
     const lines = rows.map((r) => wrap(r.label.toUpperCase(), cw - 10, 2, w));
     const head = Math.max(1, ...lines.map((l) => l.length)) * 11 + 6;
-    return { cols, cw, lines, head, R: Math.min(cw / 2 - 6, (H / Math.ceil(rows.length / cols) - head - 12) / 2, 80) };
+    return { cols, cw, lines, head, R: Math.min(cw / 2 - 6, (H / Math.ceil(rows.length / cols) - head - 12) / 2) };
   };
   const best = rows.map((_, i) => plan(i + 1)).reduce((a, b) => (b.R > a.R + 0.5 ? b : a));
   const { cols, cw, lines, head } = best;

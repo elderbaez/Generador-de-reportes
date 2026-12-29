@@ -30,6 +30,8 @@ interface Props {
   rubrics?: RubricItem[];
   numberIndex?: number | null;
   label?: string;
+  /** Está en una fila de columnas, al lado de otro módulo */
+  inRow?: boolean;
   isEditing?: boolean;
   onUpdateConfig?: (patch: Partial<BlockConfig>) => void;
   onStartEditing?: () => void;
@@ -51,7 +53,7 @@ const KINDS: { value: ChartKind; label: React.ReactNode }[] = [
   { value: 'radar', label: icon(<Radar />, 'Radar') },
 ];
 
-export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, label, isEditing = false, onUpdateConfig, onStartEditing }) => {
+export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, label, inRow = false, isEditing = false, onUpdateConfig, onStartEditing }) => {
   const set = (patch: Partial<BlockConfig>) => onUpdateConfig?.(patch);
   const [modal, setModal] = useState<null | 'datos' | 'guia'>(null);
   const kind = block.chartKind ?? 'hbar';
@@ -76,11 +78,12 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
   const comboLine = data.series.length < 2 ? 'accum' : block.chartCombo ?? 'accum';
   const layout: ChartLayout = block.chartLayout ?? 'group';
   const targetOn = target != null;
+  const fill = inRow && block.chartFill !== false;
 
   const addSeries = () => set({ chartSeries: [...series, { id: newChartId('cs'), name: `Serie ${series.length + 1}` }] });
 
   return (
-    <div className="rp-chart-block relative px-5 py-2">
+    <div className={`rp-chart-block relative px-5 py-2${fill ? ' is-fill' : ''}`}>
       <SectionHeaderBanner
         numberIndex={numberIndex}
         title={block.title}
@@ -97,7 +100,7 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
       )}
 
       <figure className="rp-chart">
-        {drawable ? <ChartPlot block={drawn} data={data} heightMm={height} /> : (
+        {drawable ? <ChartPlot block={drawn} data={data} heightMm={height} fill={fill} /> : (
           <div className="rp-chart-empty no-print" onDoubleClick={onStartEditing}><BarChart3 /> {hasData && kind === 'radar' ? 'Un radar necesita al menos 3 categorías' : data.fromRubrics ? 'El informe no tiene rubros para graficar' : 'Sin datos: doble clic para cargarlos o pegarlos de Excel'}</div>
         )}
         {!!pieInfo?.negatives && isEditing && (
@@ -212,7 +215,8 @@ export const ChartBlock: React.FC<Props> = ({ block, rubrics = [], numberIndex, 
             <DockSegmented<ChartPalette> value={block.chartPalette ?? 'theme'} onChange={(v) => set({ chartPalette: v })}
               options={[{ value: 'theme', label: 'Del tema' }, { value: 'vivid', label: 'Vivos' }]} />
           </DockGroup>
-          <DockSlider label="Alto" value={Math.round(height)} min={CHART_HEIGHT.min} max={CHART_HEIGHT.max} step={1} unit="mm" onChange={(v) => set({ chartHeightMm: v })} />
+          {inRow && <DockCheck label="Llenar el alto de la fila" checked={fill} onChange={() => set({ chartFill: fill ? false : undefined })} />}
+          <DockSlider label={fill ? 'Alto mínimo' : 'Alto'} value={Math.round(height)} min={CHART_HEIGHT.min} max={CHART_HEIGHT.max} step={1} unit="mm" onChange={(v) => set({ chartHeightMm: v })} />
           <label className="dock-group" title="Numera el gráfico como figura. Vacío = sin número.">
             <span className="dock-label">Numerar como</span>
             <input type="text" list="chart-prefix" className="dock-input" value={block.chartPrefix ?? ''} placeholder="sin numerar" onChange={(e) => set({ chartPrefix: e.target.value })} />

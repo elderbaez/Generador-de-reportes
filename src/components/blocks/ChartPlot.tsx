@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BlockConfig } from '../../types';
 import {
-  axisFormatter, chartColor, fmtChart, niceScale, pieSeriesOf, pieSlices, withUnit, type ChartData, type ChartRow,
+  axisFormatter, chartColor, fmtChart, isPie, niceScale, pieSeriesOf, pieSlices, withUnit, type ChartData, type ChartRow,
 } from '../../utils/chart';
 import type { PlotProps } from './chartDraw';
 import { BAR_MAX, FS, Hatch, PX_MM, barPath, color, textW, wrap } from './chartDraw';
@@ -12,10 +12,19 @@ import { Combo, Gauges, Pareto, Radar, Rings, Waterfall } from './ChartPlotMore'
    la letra mide lo mismo a todo el ancho que en una columna angosta).
    ===================================================================== */
 
-interface Props { block: BlockConfig; data: ChartData; heightMm: number }
+interface Props {
+  block: BlockConfig; data: ChartData; heightMm: number;
+  /** En una fila de columnas: ocupa el alto que deja el módulo de al lado (heightMm pasa a ser el mínimo) */
+  fill?: boolean;
+}
 
-export const ChartPlot: React.FC<Props> = ({ block, data, heightMm }) => {
+/** Desde este ancho la torta lleva la lista al costado */
+const PIE_WIDE = 420;
+
+export const ChartPlot: React.FC<Props> = ({ block, data, heightMm, fill = false }) => {
   const ref = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ h: 0, extra: 0 });
   const [box, setBox] = useState({ w: 733, font: 'sans-serif', v: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
@@ -45,12 +54,36 @@ export const ChartPlot: React.FC<Props> = ({ block, data, heightMm }) => {
     ref.current?.style.setProperty('--paper', bg || '#fff');
   });
 
-  const H = heightMm * PX_MM;
-  return (
-    <div ref={ref} className="rp-chart-plot">
-      <Plot block={block} data={data} H={H} box={box} />
+  const base = heightMm * PX_MM;
+  const pie = isPie(block.chartKind);
+  // La torta también está limitada por el ancho: más alto que eso no la agranda
+  const drawnH = (h: number) => (pie ? Math.min(h, box.w < PIE_WIDE ? box.w : box.w * 0.5) : h);
+  const free = room.h - room.extra;
+  const H = !fill || free <= base + 2 || (pie && box.w >= PIE_WIDE) ? base : Math.max(base, drawnH(free));
+
+  // El dibujo va suelto (absolute) dentro del hueco, que reserva solo el alto mínimo: así el
+  // gráfico llena la fila sin empujarla, y la fila puede volver a achicarse.
+  useLayoutEffect(() => {
+    const out = ref.current, el = inner.current;
+    if (!fill || !out || !el) return;
+    const read = () => {
+      // Lo que se lleva la referencia, la unidad o la lista, además del dibujo
+      const h = out.offsetHeight, extra = Math.round(el.offsetHeight - drawnH(H));
+      setRoom((r) => (r.h === h && r.extra === extra ? r : { h, extra }));
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(out);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fill, H, box.w, pie]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const plot = <Plot block={block} data={data} H={H} box={box} />;
+  return fill ? (
+    <div ref={ref} className="rp-chart-plot is-fill" style={{ minHeight: drawnH(base) + room.extra }}>
+      <div ref={inner} className="rp-chart-fill">{plot}</div>
     </div>
-  );
+  ) : <div ref={ref} className="rp-chart-plot">{plot}</div>;
 };
 
 const Plot: React.FC<PlotProps> = (p) => {
@@ -71,7 +104,7 @@ const Plot: React.FC<PlotProps> = (p) => {
 const Pie: React.FC<{ block: BlockConfig; data: ChartData; H: number; W: number }> = ({ block, data, H, W }) => {
   const { slices, total } = pieSlices(block, data);
   const donut = block.chartKind === 'donut';
-  const narrow = W < 420;
+  const narrow = W < PIE_WIDE;
   const size = Math.min(H, narrow ? W : W * 0.5);
   const c = size / 2, R = c - 20, r0 = donut ? R * 0.6 : 0;
   const { unit, decimals } = data;
