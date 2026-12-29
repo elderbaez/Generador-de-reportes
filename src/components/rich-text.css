@@ -289,3 +289,23 @@
 .rp-tag-list button { all: unset; cursor: pointer; border-radius: 6px; font-size: 12px; line-height: 1.5; }
 .rp-tag-list button:hover { filter: brightness(.95); }
 .rp-tag-list button:focus-visible, .rp-tag-list button.on { outline: 2px solid #0ea5e9; outline-offset: 2px; }
+
+/* ---- Resaltador y color de letra (ver mdColor) ---- */
+.rp-ink { display: inline-flex; align-items: center; }
+.rp-ink > .ui-tb:first-child { padding-right: 3px; }
+.rp-ink > .ui-tb:last-child { min-width: 14px; padding: 0 1px; }
+.rp-ink > .ui-tb:last-child svg { width: 10px; height: 10px; opacity: .75; }
+.rp-ink-ic { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rp-ink-ic > i { width: 14px; height: 3px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
+.rp-color-pop { width: 214px; }
+.rp-color-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 4px 8px 8px; }
+.rp-color-grid button { all: unset; box-sizing: border-box; height: 28px; border-radius: 7px; border: 1px solid rgba(15, 23, 42, .12); display: grid; place-items: center; cursor: pointer; color: #1e293b; font: 800 15px/1 ui-sans-serif, system-ui, sans-serif; }
+.rp-color-grid button:hover { border-color: rgba(15, 23, 42, .45); }
+.rp-color-grid button.on, .rp-color-grid button:focus-visible { outline: 2px solid #0ea5e9; outline-offset: 1px; }
+.rp-color-grid svg { width: 14px; height: 14px; }
+.rp-color-more { display: flex; gap: 6px; padding: 6px 8px 8px; border-top: 1px solid #e2e8f0; }
+.rp-color-more > * { all: unset; position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 28px; border-radius: 7px; background: #f1f5f9; color: #334155; font-size: 11px; font-weight: 600; cursor: pointer; }
+.rp-color-more > *:hover { background: #e2e8f0; }
+.rp-color-more svg { width: 13px; height: 13px; }
+.rp-color-more i { width: 12px; height: 12px; border-radius: 4px; border: 1px solid rgba(15, 23, 42, .2); }
+.rp-color-more input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

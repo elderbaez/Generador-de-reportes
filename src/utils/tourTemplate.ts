@@ -155,7 +155,7 @@ function blocks(): BlockConfig[] {
     blk('map', 'map', 'Mapa de ubicación', { mapCoordMode: 'geo', mapEast: '-57,5759', mapNorth: '-25,2637', mapZoom: 15, mapHeightMm: 46, mapLabel: 'Obra', mapShowCoords: true, mapShowScale: true, mapShowNorth: true, mapCaption: 'Ubicación de ejemplo', mapPrefix: 'Figura' }),
 
     /* ---- Textos ---- */
-    chapter('c-text', 'Textos, fórmulas y diagramas', `El texto acepta **negrita**, *cursiva*, ++subrayado++, ==resaltado==, títulos, listas, citas y tablas. Podés pegar directamente la respuesta de una inteligencia artificial: el formato se conserva.
+    chapter('c-text', 'Textos, fórmulas y diagramas', `El texto acepta **negrita**, *cursiva*, ++subrayado++, ==resaltado== en =={!verde} varios== =={!celeste} colores==, <color=rojo>letras de color</color>, títulos, listas, citas y tablas. Podés pegar directamente la respuesta de una inteligencia artificial: el formato se conserva.
 
 - **Fórmulas:** la resistencia a compresión es $f_c = \\frac{P}{A}$, y también pueden ir centradas:
 

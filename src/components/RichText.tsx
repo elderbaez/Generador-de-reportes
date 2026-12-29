@@ -6,6 +6,7 @@ import { MathFormula } from './MathText';
 import { MermaidDiagram } from './Mermaid';
 import { splitMdChunks, trackDisplay, type MathMode, type MdChunk } from '../utils/mdChunks';
 import { MdCallout, MdTag, splitCallout, splitTag, type MdTagDef } from './MdTag';
+import { colorOf, splitMarkColor } from './mdColor';
 import './rich-text.css';
 
 /**
@@ -24,6 +25,7 @@ import './rich-text.css';
  *   # Título   ## Subtítulo   ### Apartado
  *   - viñetas / * / +  (con sangría se anidan)   1. numerada   - [ ] / - [x] tareas
  *   =={!atencion} ficha==   > [!atencion] recuadro   (ver MdTag)
+ *   =={!verde} resaltado==   <color=rojo>letra</color>   (ver mdColor)
  *   > cita     ``` código ```     ---  (línea)     | tablas | con | barras |
  *
  * Un salto de renglón simple se respeta (como al escribir en el cuadro).
@@ -40,6 +42,7 @@ type Inline =
   | { t: 'math'; tex: string; display: boolean; raw: string }
   | { t: 'link'; href: string; kids: Inline[] }
   | { t: 'tag'; tag: MdTagDef; kids: Inline[] }
+  | { t: 'paint'; kind: 'mark' | 'color'; color: string; kids: Inline[] }
   | { t: 'wrap'; tag: 'strong' | 'em' | 'u' | 's' | 'mark' | 'sub' | 'sup'; kids: Inline[] };
 
 // Cada alternativa tiene un solo grupo con nombre; la primera que calza gana.
@@ -53,6 +56,7 @@ const INLINE_RE = new RegExp(
     String.raw`(?<esc>\\(?<escv>[\\` + '`' + String.raw`*_{}\[\]()#+\-.!~=<>|$]))`,
     String.raw`(?<br><br\s*\/?>)`,
     String.raw`(?<html><(?<htag>u|b|strong|i|em|mark|s|del|sub|sup)>(?<htmlv>[\s\S]+?)<\/\k<htag>>)`,
+    String.raw`(?<col><color=(?<colk>#?[\p{L}\d]+)>(?<colv>[\s\S]+?)<\/color>)`,
     String.raw`(?<bi>\*\*\*(?=\S)(?<biv>[\s\S]+?)(?<=\S)\*\*\*)`,
     String.raw`(?<b1>\*\*(?=\S)(?<b1v>[\s\S]+?)(?<=\S)\*\*)`,
     String.raw`(?<b2>(?<![\p{L}\p{N}])__(?=\S)(?<b2v>[\s\S]+?)(?<=\S)__(?![\p{L}\p{N}]))`,
@@ -97,6 +101,10 @@ export function parseInline(src: string): Inline[] {
     } else if (g.esc !== undefined) text(g.escv);
     else if (g.br !== undefined) out.push({ t: 'br' });
     else if (g.html !== undefined) wrap(HTML_TAG[g.htag], g.htmlv);
+    else if (g.col !== undefined) {
+      if (colorOf('color', g.colk)) out.push({ t: 'paint', kind: 'color', color: g.colk.toLowerCase(), kids: parseInline(g.colv) });
+      else out.push(...parseInline(g.colv));
+    }
     else if (g.bi !== undefined) out.push({ t: 'wrap', tag: 'strong', kids: [{ t: 'wrap', tag: 'em', kids: parseInline(g.biv) }] });
     else if (g.b1 !== undefined) wrap('strong', g.b1v);
     else if (g.b2 !== undefined) wrap('strong', g.b2v);
@@ -104,7 +112,11 @@ export function parseInline(src: string): Inline[] {
     else if (g.st !== undefined) wrap('s', g.stv);
     else if (g.hl !== undefined) {
       const tg = splitTag(g.hlv);
-      if (tg) out.push({ t: 'tag', tag: tg.tag, kids: parseInline(tg.text) }); else wrap('mark', g.hlv);
+      if (tg) out.push({ t: 'tag', tag: tg.tag, kids: parseInline(tg.text) });
+      else {
+        const mc = splitMarkColor(g.hlv);
+        if (mc) out.push({ t: 'paint', kind: 'mark', color: mc.key, kids: parseInline(mc.text) }); else wrap('mark', g.hlv);
+      }
     }
     else if (g.i1 !== undefined) wrap('em', g.i1v);
     else if (g.i2 !== undefined) wrap('em', g.i2v);
@@ -175,6 +187,12 @@ function renderInline(nodes: Inline[], keyBase = ''): React.ReactNode[] {
           </a>
         );
       case 'tag': return <MdTag key={key} tag={n.tag}>{renderInline(n.kids, key + '.')}</MdTag>;
+      case 'paint': {
+        const css = colorOf(n.kind, n.color);
+        return n.kind === 'mark'
+          ? <mark key={key} className="rp-md-mark" data-color={n.color} style={{ background: css }}>{renderInline(n.kids, key + '.')}</mark>
+          : <span key={key} className="rp-md-color" data-color={n.color} style={{ color: css }}>{renderInline(n.kids, key + '.')}</span>;
+      }
       case 'wrap': {
         const Tag = n.tag;
         return <Tag key={key} className={`rp-md-${n.tag}`}>{renderInline(n.kids, key + '.')}</Tag>;
