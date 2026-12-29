@@ -1,6 +1,12 @@
 /* Módulo Gráfico (ChartBlock / ChartPlot) */
 .rp-chart { margin: 0; break-inside: avoid; }
 .rp-chart-plot { width: 100%; overflow: hidden; }
+/* En una fila de columnas el gráfico ocupa todo el alto de la fila */
+.rp-row > .rp-block-chart { display: flex; flex-direction: column; }
+.rp-chart-block.is-fill, .rp-chart-block.is-fill > .rp-chart, .rp-chart-plot.is-fill { flex: 1 0 auto; }
+.rp-chart-block.is-fill, .rp-chart-block.is-fill > .rp-chart { display: flex; flex-direction: column; }
+.rp-chart-plot.is-fill { position: relative; }
+.rp-chart-fill { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
 .rp-chart-svg { display: block; max-width: 100%; }
 .rp-chart-plot text { font-family: inherit; font-size: 10px; }
 .rp-chart-mark, .rp-chart-key { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

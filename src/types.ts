@@ -407,6 +407,8 @@ export interface BlockConfig {
   chartPalette?: import('./utils/chart').ChartPalette;
   /** Alto del dibujo; sin valor, automático */
   chartHeightMm?: number;
+  /** En una fila de columnas crece hasta el alto de la fila; false = queda en chartHeightMm */
+  chartFill?: boolean;
   chartCaption?: string;
   chartPrefix?: string;
   /** Módulo Cronograma (Gantt), ver utils/gantt */

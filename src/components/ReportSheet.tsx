@@ -430,6 +430,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
         return (
           <ChartBlock
             block={block}
+            inRow={rowsById.has(block.id)}
             rubrics={sheetRubrics}
             numberIndex={numIdx}
             label={(block.chartPrefix || '').trim() ? photoLabels[block.id] : undefined}
