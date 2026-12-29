@@ -12,6 +12,7 @@ import { UiPop } from './UiPop';
 import { getRefCatalog, RefItem } from '../utils/refs';
 import { VarInfo } from '../utils/fields';
 import { mentionItems as sharedMentionItems, MentionRow } from './MentionLayer';
+import { caretAfter } from '../utils/history';
 import { MD_TAGS, MdTag, calloutClass, mdTagOf, tagClass, type MdTagDef } from './MdTag';
 import './formula-input.css';
 import { isSampleText, selectAllOnEnter } from '../utils/samples';
@@ -179,6 +180,24 @@ function toggleInlineTag(root: HTMLElement, tag: 'mark' | 'code') {
   const r = document.createRange();
   r.selectNodeContents(el);
   sel.addRange(r);
+}
+
+/** Pone el cursor a `at` letras del comienzo del editor y lo deja a la vista */
+function caretAt(root: HTMLElement, at: number) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const r = document.createRange();
+  let left = at, last: Text | null = null;
+  for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+    if (n.parentElement?.closest('[contenteditable="false"],[data-md-raw]')) { left = Math.max(0, left - n.length); continue; }
+    last = n;
+    if (left <= n.length) break;
+    left -= n.length;
+  }
+  if (last) r.setStart(last, Math.min(left, last.length)); else r.selectNodeContents(root);
+  r.collapse(true);
+  const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r);
+  const y = (last?.parentElement ?? root).getBoundingClientRect();
+  if (y.bottom < 80 || y.top > window.innerHeight - 160) (last?.parentElement ?? root).scrollIntoView({ block: 'center' });
 }
 
 /* ---- Fichas y recuadros (ver MdTag) ---- */
@@ -521,10 +540,17 @@ export const RichEditor: React.FC<{
     if (!el) return;
     if (el.dataset.built === '1' && value === lastMd.current) return;
     const build = () => {
+      // Cambió desde afuera con el cursor adentro (Ctrl+Z, plantilla rápida): el cursor va a lo que cambió
+      const sel = getSelection();
+      const inside = el.dataset.built === '1' && document.activeElement === el && !!sel?.rangeCount && el.contains(sel.anchorNode);
+      const before = inside ? el.textContent || '' : '';
+      let was = 0;
+      if (inside) { const r = document.createRange(); r.selectNodeContents(el); r.setEnd(sel!.anchorNode!, sel!.anchorOffset); was = r.toString().length; }
       el.innerHTML = mdToEditorHtml(value);
       el.dataset.built = '1';
       lastMd.current = value;
       el.classList.toggle('is-empty', !value.trim());
+      if (inside) caretAt(el, caretAfter(before, el.textContent || '', was));
     };
     build();
     let off = false;

@@ -1243,6 +1243,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                 return (
                   <div
                     key={block.id}
+                    data-block-id={block.id}
                     onDoubleClick={() => onSetInlineEditingBlockId(block.id)}
                     data-measure-block={block.type !== 'photos' && !inRow ? block.id : undefined}
                     data-text-part={block.type !== 'photos' && block.type !== 'gantt' && !inRow ? `${block.id}|0` : undefined}
