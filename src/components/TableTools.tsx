@@ -1,13 +1,13 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import {
   BetweenHorizontalStart, BetweenHorizontalEnd, BetweenVerticalStart, BetweenVerticalEnd,
-  TableCellsMerge, TableCellsSplit, AlignLeft, AlignCenter, AlignRight, Trash2, Minus, Rows3, PanelTop, Captions,
+  TableCellsMerge, TableCellsSplit, StretchHorizontal, Columns3, AlignLeft, AlignCenter, AlignRight, Trash2, Minus, Rows3, PanelTop, Captions,
 } from 'lucide-react';
 import { EditDock } from './EditDock';
 import { UiPop } from './UiPop';
 import {
   TableModel, Align, readTableDom, layoutSpans, alignAttr, insertRow, insertCol, deleteRow, deleteCol,
-  mergeRect, splitCell, regionOf, DEFAULT_OPTS,
+  mergeRect, splitCell, regionOf, DEFAULT_OPTS, fitWidths, MIN_COL,
 } from '../utils/mdTable';
 import { TABLE_CAPTION } from '../utils/refs';
 import './table-tools.css';
@@ -48,9 +48,12 @@ function positions(table: HTMLTableElement): Map<HTMLTableCellElement, Pos> {
   return map;
 }
 
+const colgroupHtml = (w: number[]) => `<colgroup>${w.map((x) => `<col style="width:${x}%">`).join('')}</colgroup>`;
+
 /** HTML de la tabla del editor (mismas clases y atributos que dibuja RichText) */
 export function tableHtml(m: TableModel): string {
   const W = m.cells[0]?.length ?? 1;
+  const widths = fitWidths(m.opts.widths, W);
   const head = m.opts.header ? m.cells.slice(0, 1) : [];
   const body = m.opts.header ? m.cells.slice(1) : m.cells;
   const rows = (grid: string[][], tag: 'th' | 'td') => layoutSpans(grid).map((row) => `<tr>${row.map((cell, k) => {
@@ -58,7 +61,7 @@ export function tableHtml(m: TableModel): string {
     const a = m.align[k];
     return `<${tag}${cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : ''}${cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : ''}${a ? ` style="text-align:${a}"` : ''}>${cell.text || '<br>'}</${tag}>`;
   }).join('')}</tr>`).join('');
-  return `<table class="rp-md-table nt-tbl${m.opts.alt ? ' rp-md-alt' : ''}${m.opts.header ? '' : ' is-nohead'}" data-align="${alignAttr(Array.from({ length: W }, (_, k) => m.align[k] ?? null))}"${m.opts.header ? '' : ' data-noheader="1"'}${m.opts.alt ? ' data-alt="1"' : ''}>${head.length ? `<thead>${rows(head, 'th')}</thead>` : ''}<tbody>${rows(body, 'td')}</tbody></table>`;
+  return `<table class="rp-md-table nt-tbl${m.opts.alt ? ' rp-md-alt' : ''}${m.opts.header ? '' : ' is-nohead'}" data-align="${alignAttr(Array.from({ length: W }, (_, k) => m.align[k] ?? null))}"${m.opts.header ? '' : ' data-noheader="1"'}${m.opts.alt ? ' data-alt="1"' : ''}${widths ? ` data-widths="${widths.join(',')}" style="table-layout:fixed"` : ''}>${widths ? colgroupHtml(widths) : ''}${head.length ? `<thead>${rows(head, 'th')}</thead>` : ''}<tbody>${rows(body, 'td')}</tbody></table>`;
 }
 
 const caretIn = (td: Element | null | undefined, atEnd = true) => {
@@ -174,7 +177,9 @@ export const TableTools = forwardRef<TableToolsHandle, { root: React.RefObject<H
       },
     }), [cur, root, onChanged]);
 
-    if (!active || !cur) return null;
+    if (!active) return null;
+    const grips = <ColumnGrips root={root} current={cur?.table ?? null} onChanged={onChanged} />;
+    if (!cur) return grips;
 
     const m0 = model(cur.table);
     const p0 = positions(cur.table).get(cur.td) ?? [0, 0];
@@ -194,7 +199,13 @@ export const TableTools = forwardRef<TableToolsHandle, { root: React.RefObject<H
     );
     const setAlign = (a: Align) => run((m, p) => { const align = [...m.align]; const g = regionOf(m.cells, p[0], p[1]); for (let c = g.c0; c <= g.c1; c++) align[c] = a; return { m: { ...m, align }, p }; });
 
+    const cols = m0.cells[0]?.length ?? 1;
+    const even = !!m0.opts.widths && m0.opts.widths.every((w) => Math.abs(w - 100 / cols) < 0.2);
+    const setWidths = (widths?: number[]) => run((m, p) => ({ m: { ...m, opts: { ...m.opts, widths } }, p }));
+
     return (
+      <>
+      {grips}
       <EditDock slot="format">
         <div className="rp-tbl-bar ui-glass" role="toolbar" aria-label="Tabla" onMouseDown={(e) => e.preventDefault()}>
           <span className="rp-tbl-tag">Tabla</span>
@@ -215,6 +226,9 @@ export const TableTools = forwardRef<TableToolsHandle, { root: React.RefObject<H
           {B('Alinear la columna a la izquierda', <AlignLeft />, () => setAlign(null), { on: !colAlign || colAlign === 'left' })}
           {B('Centrar la columna', <AlignCenter />, () => setAlign('center'), { on: colAlign === 'center' })}
           {B('Alinear la columna a la derecha', <AlignRight />, () => setAlign('right'), { on: colAlign === 'right' })}
+          <span className="ui-tb-sep" />
+          {B('Todas las columnas del mismo ancho (también podés arrastrar el borde de cada columna)', <Columns3 />, () => setWidths(Array(cols).fill(100 / cols)), { on: even, disabled: cols < 2, label: 'Parejas' })}
+          {B('Ancho automático, según el contenido', <StretchHorizontal />, () => setWidths(undefined), { on: !m0.opts.widths, disabled: cols < 2, label: 'Auto' })}
           <span className="ui-tb-sep" />
           {B('Primera fila como encabezado', <PanelTop />, () => run((m, p) => ({ m: { ...m, opts: { ...m.opts, header: !m.opts.header } }, p })), { on: m0.opts.header, label: 'Encabezado' })}
           {B('Filas alternadas (con el color del tema)', <Rows3 />, () => run((m, p) => ({ m: { ...m, opts: { ...m.opts, alt: !m.opts.alt } }, p })), { on: m0.opts.alt, label: 'Alternadas' })}
@@ -243,9 +257,107 @@ export const TableTools = forwardRef<TableToolsHandle, { root: React.RefObject<H
           })}
         </div>
       </EditDock>
+      </>
     );
   },
 );
+
+/* ---------- Bordes que se arrastran para cambiar el ancho de las columnas ---------- */
+
+/** Borde derecho de cada columna (px desde la izquierda de la tabla, sin el zoom de la vista) */
+function columnEdges(table: HTMLTableElement): number[] {
+  const tr = table.getBoundingClientRect(), k = table.offsetWidth / (tr.width || 1);
+  const edges: number[] = [];
+  for (const [td, [, c]] of positions(table)) edges[c + (td.colSpan || 1) - 1] = (td.getBoundingClientRect().right - tr.left) * k;
+  // Una columna siempre combinada con la siguiente no tiene borde propio: se reparte el espacio
+  for (let i = 0; i < edges.length; i++) if (edges[i] === undefined) {
+    let j = i; while (edges[j] === undefined) j++;
+    const from = i ? edges[i - 1] : 0;
+    edges[i] = from + (edges[j] - from) / (j - i + 1);
+  }
+  return edges;
+}
+
+const ColumnGrips: React.FC<{ root: React.RefObject<HTMLDivElement | null>; current: HTMLTableElement | null; onChanged: () => void }> = ({ root, current, onChanged }) => {
+  const [hover, setHover] = useState<HTMLTableElement | null>(null);
+  const [drag, setDrag] = useState<{ i: number; w: number[] } | null>(null);
+  const [, redraw] = useState(0);
+  const table = hover?.isConnected ? hover : current?.isConnected ? current : null;
+
+  // La tabla que está bajo el mouse muestra sus bordes (o la del cursor, para pantallas táctiles)
+  useEffect(() => {
+    const wrap = root.current?.parentElement;
+    if (!wrap) return;
+    const over = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (t.closest('.rp-col-grip')) return;
+      const tb = t.closest('table') as HTMLTableElement | null;
+      setHover(tb && root.current?.contains(tb) ? tb : null);
+    };
+    const out = () => setHover(null);
+    wrap.addEventListener('pointerover', over);
+    wrap.addEventListener('pointerleave', out);
+    return () => { wrap.removeEventListener('pointerover', over); wrap.removeEventListener('pointerleave', out); };
+  }, [root]);
+  useEffect(() => {
+    if (!table) return;
+    const ro = new ResizeObserver(() => redraw((n) => n + 1));
+    ro.observe(table);
+    if (root.current) ro.observe(root.current);
+    return () => ro.disconnect();
+  }, [table, root]);
+
+  const wrap = root.current?.parentElement;
+  if (!table || !wrap) return null;
+  const wr = wrap.getBoundingClientRect(), tr = table.getBoundingClientRect();
+  const k = wrap.offsetWidth / (wr.width || 1);
+  const edges = columnEdges(table), total = table.offsetWidth || 1;
+
+  const apply = (w: number[]) => {
+    table.querySelector(':scope > colgroup')?.remove();
+    table.insertAdjacentHTML('afterbegin', colgroupHtml(w));
+    table.style.tableLayout = 'fixed';
+    table.setAttribute('data-widths', w.join(','));
+  };
+  const start = (i: number) => (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const grip = e.currentTarget, x0 = e.clientX;
+    grip.setPointerCapture(e.pointerId);
+    const from = edges.map((x, c) => ((x - (c ? edges[c - 1] : 0)) / total) * 100);
+    const pair = from[i] + from[i + 1], min = Math.min(MIN_COL, pair / 2);
+    let last: number[] | null = null;
+    const move = (ev: PointerEvent) => {
+      const d = (((ev.clientX - x0) * k) / total) * 100;
+      const a = Math.round(Math.max(min, Math.min(pair - min, from[i] + d)) * 10) / 10;
+      last = from.map((x, c) => Math.round((c === i ? a : c === i + 1 ? pair - a : x) * 10) / 10);
+      apply(last);
+      setDrag({ i, w: last });
+    };
+    const end = () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', end);
+      grip.removeEventListener('pointercancel', end);
+      setDrag(null);
+      if (last) onChanged();
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+  };
+
+  return (
+    <div className="rp-col-grips no-print" contentEditable={false} suppressContentEditableWarning
+      style={{ left: (tr.left - wr.left) * k, top: (tr.top - wr.top) * k, width: total, height: table.offsetHeight }}>
+      {edges.slice(0, -1).map((x, i) => (
+        <div key={i} className={`rp-col-grip${drag?.i === i ? ' is-on' : ''}`} style={{ left: x }} role="separator" aria-orientation="vertical"
+          title="Arrastrá para cambiar el ancho de la columna" onPointerDown={start(i)}>
+          {drag?.i === i && <span>{Math.round(drag.w[i])} % · {Math.round(drag.w[i + 1])} %</span>}
+        </div>
+      ))}
+    </div>
+  );
+};
 
 /** Grilla para elegir el tamaño de la tabla nueva (como en Word) */
 export const TableSizePicker: React.FC<{ anchor: DOMRect; onPick: (rows: number, cols: number) => void; onClose: () => void }> = ({ anchor, onPick, onClose }) => {

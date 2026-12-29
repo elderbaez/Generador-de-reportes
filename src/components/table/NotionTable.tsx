@@ -367,12 +367,38 @@ export const SuggestCell: React.FC<EditableCellProps & { suggestions: string[]; 
 
 export const StatusPill: React.FC<{ cls: string; icon?: React.ComponentType<{ className?: string }>; children: React.ReactNode }> = ({
   cls, icon: IconCmp, children,
-}) => (
-  <span className={`nt-pill status ${cls}`}>
-    {IconCmp && <IconCmp />}
-    {children !== '' && children != null && <span className="nt-pill-txt">{children}</span>}
-  </span>
-);
+}) => {
+  const txt = useRef<HTMLSpanElement>(null);
+  const wraps = /\bwrap\b/.test(cls);
+  // Partida en dos renglones, la caja conserva el ancho de la columna y el texto queda corrido:
+  // se mide el renglón más largo y el texto toma ese ancho (CSS no lo puede hacer solo)
+  useLayoutEffect(() => {
+    const el = txt.current, cell = el?.closest('td');
+    if (!wraps || !el || !cell) return;
+    let last = -1;
+    const fit = () => {
+      el.style.width = '';
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const lines = r.getClientRects(), box = el.getBoundingClientRect();
+      if (lines.length < 2 || !box.width) return;
+      const left = Math.min(...Array.from(lines, (l) => l.left)), right = Math.max(...Array.from(lines, (l) => l.right));
+      el.style.width = `${Math.ceil((right - left) * (el.offsetWidth / box.width)) + 1}px`; // sin el zoom de la vista
+    };
+    const ro = new ResizeObserver(() => { if (cell.offsetWidth !== last) { last = cell.offsetWidth; fit(); } });
+    fit();
+    ro.observe(cell);
+    let live = true;
+    document.fonts?.ready.then(() => { if (live) fit(); });
+    return () => { live = false; ro.disconnect(); };
+  }, [wraps, children]);
+  return (
+    <span className={`nt-pill status ${cls}`}>
+      {IconCmp && <IconCmp />}
+      {children !== '' && children != null && <span ref={txt} className="nt-pill-txt">{children}</span>}
+    </span>
+  );
+};
 
 /* ---------- Ficha con selector ---------- */
 

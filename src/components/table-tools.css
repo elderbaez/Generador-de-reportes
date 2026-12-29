@@ -16,3 +16,11 @@
 .rp-tbl-grid button.on { background: #cfe5ee; border-color: #0b455b; }
 .rp-tbl-pick-hint { font-size: 10px; color: #64748b; max-width: 180px; line-height: 1.35; padding: 0 4px 2px; }
 
+
+/* Bordes de columna que se arrastran (solo editando) */
+.rp-col-grips { position: absolute; pointer-events: none; z-index: 12; }
+.rp-col-grip { position: absolute; top: 0; bottom: 0; width: 11px; margin-left: -6px; cursor: col-resize; pointer-events: auto; touch-action: none; }
+.rp-col-grip::before { content: ''; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; border-radius: 2px; background: #0ea5e9; opacity: 0; transition: opacity .12s; }
+.rp-col-grip::after { content: ''; position: absolute; left: 3px; top: 4px; width: 6px; height: 14px; border-radius: 4px; background: #0ea5e9; border: 1px solid #fff; box-sizing: border-box; box-shadow: 0 1px 3px rgba(15, 23, 42, .3); opacity: .8; }
+.rp-col-grip:hover::before, .rp-col-grip.is-on::before { opacity: 1; }
+.rp-col-grip > span { position: absolute; bottom: 100%; left: 6px; transform: translateX(-50%); margin-bottom: 4px; padding: 2px 7px; border-radius: 6px; background: #0f172a; color: #fff; font: 700 10px/1.5 ui-sans-serif, system-ui, sans-serif; white-space: nowrap; }

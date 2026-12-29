@@ -5,7 +5,7 @@ import { stripRefTags } from './refs';
 
 export interface TocEntry { key: string; level: 0 | 1; num?: number; title: string; page: number }
 
-const clean = (t: string) => stripRefTags(t.replace(/^\d+[.\-)]\s*/, '').replace(/[*_`~=]+/g, '').trim());
+const clean = (t: string) => stripRefTags(t.replace(/\{!\p{L}+\}\s*/gu, '').replace(/^\d+[.\-)]\s*/, '').replace(/[*_`~=]+/g, '').trim());
 
 /** Entradas del índice (también las usa el paginador para repartirlo entre hojas) */
 export function buildToc(

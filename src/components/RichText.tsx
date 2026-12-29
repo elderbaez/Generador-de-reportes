@@ -1,10 +1,11 @@
 import React, { useContext } from 'react';
 import { RefsContext, applyRefs, TABLE_CAPTION, stripRefTags, refLabel } from '../utils/refs';
 import { resolveVars, getReportData, currentVars } from '../utils/fields';
-import { TABLE_OPTS_RE, TableOpts, DEFAULT_OPTS, parseTableOpts, layoutSpans, alignAttr } from '../utils/mdTable';
+import { TABLE_OPTS_RE, TableOpts, DEFAULT_OPTS, parseTableOpts, layoutSpans, alignAttr, fitWidths } from '../utils/mdTable';
 import { MathFormula } from './MathText';
 import { MermaidDiagram } from './Mermaid';
 import { splitMdChunks, trackDisplay, type MathMode, type MdChunk } from '../utils/mdChunks';
+import { MdCallout, MdTag, splitCallout, splitTag, type MdTagDef } from './MdTag';
 import './rich-text.css';
 
 /**
@@ -22,6 +23,7 @@ import './rich-text.css';
  * Bloques:
  *   # Título   ## Subtítulo   ### Apartado
  *   - viñetas / * / +  (con sangría se anidan)   1. numerada   - [ ] / - [x] tareas
+ *   =={!atencion} ficha==   > [!atencion] recuadro   (ver MdTag)
  *   > cita     ``` código ```     ---  (línea)     | tablas | con | barras |
  *
  * Un salto de renglón simple se respeta (como al escribir en el cuadro).
@@ -37,6 +39,7 @@ type Inline =
   | { t: 'code'; v: string }
   | { t: 'math'; tex: string; display: boolean; raw: string }
   | { t: 'link'; href: string; kids: Inline[] }
+  | { t: 'tag'; tag: MdTagDef; kids: Inline[] }
   | { t: 'wrap'; tag: 'strong' | 'em' | 'u' | 's' | 'mark' | 'sub' | 'sup'; kids: Inline[] };
 
 // Cada alternativa tiene un solo grupo con nombre; la primera que calza gana.
@@ -99,7 +102,10 @@ export function parseInline(src: string): Inline[] {
     else if (g.b2 !== undefined) wrap('strong', g.b2v);
     else if (g.ul !== undefined) wrap('u', g.ulv);
     else if (g.st !== undefined) wrap('s', g.stv);
-    else if (g.hl !== undefined) wrap('mark', g.hlv);
+    else if (g.hl !== undefined) {
+      const tg = splitTag(g.hlv);
+      if (tg) out.push({ t: 'tag', tag: tg.tag, kids: parseInline(tg.text) }); else wrap('mark', g.hlv);
+    }
     else if (g.i1 !== undefined) wrap('em', g.i1v);
     else if (g.i2 !== undefined) wrap('em', g.i2v);
     else if (g.lk !== undefined) out.push({ t: 'link', href: g.lkh, kids: parseInline(g.lkt) });
@@ -168,6 +174,7 @@ function renderInline(nodes: Inline[], keyBase = ''): React.ReactNode[] {
             {renderInline(n.kids, key + '.')}
           </a>
         );
+      case 'tag': return <MdTag key={key} tag={n.tag}>{renderInline(n.kids, key + '.')}</MdTag>;
       case 'wrap': {
         const Tag = n.tag;
         return <Tag key={key} className={`rp-md-${n.tag}`}>{renderInline(n.kids, key + '.')}</Tag>;
@@ -188,7 +195,7 @@ type Block =
   | { t: 'p'; v: string }
   | { t: 'h'; level: 1 | 2 | 3; v: string }
   | { t: 'hr' }
-  | { t: 'quote'; kids: Block[] }
+  | { t: 'quote'; kids: Block[]; tag?: MdTagDef }
   | { t: 'pre'; v: string; lang: string }
   | { t: 'list'; ordered: boolean; start: number; items: ListItem[] }
   | { t: 'table'; align: ('left' | 'center' | 'right' | null)[]; head: string[]; rows: string[][]; opts: TableOpts };
@@ -250,7 +257,8 @@ export function parseBlocks(src: string): Block[] {
     if (RE_QUOTE.test(line)) {
       const inner: string[] = [];
       while (i < lines.length && lines[i].trim() && RE_QUOTE.test(lines[i])) inner.push(lines[i++].replace(RE_QUOTE, ''));
-      out.push({ t: 'quote', kids: parseBlocks(inner.join('\n')) });
+      const src = inner.join('\n'), co = splitCallout(src);
+      out.push({ t: 'quote', kids: parseBlocks(co ? co.text : src), tag: co?.tag });
       continue;
     }
 
@@ -358,6 +366,7 @@ interface TableMeasure { head?: string; body: (string | undefined)[]; /** Empiez
 function renderTable(b: Extract<Block, { t: 'table' }>, key: string, measure?: TableMeasure): React.ReactNode {
   // Celdas combinadas ("<" y "^") y opciones: ver utils/mdTable
   const W = Math.max(b.head.length, ...b.rows.map((r) => r.length));
+  const widths = fitWidths(b.opts.widths, W);
   const fill = (r: string[]) => Array.from({ length: W }, (_, k) => r[k] ?? '');
   const all = [fill(b.head), ...b.rows.map(fill)];
   const headRows = b.opts.header ? all.slice(0, 1) : [];
@@ -378,7 +387,9 @@ function renderTable(b: Extract<Block, { t: 'table' }>, key: string, measure?: T
     <div key={key} className="rp-md-table-wrap nt-wrap rp-table" data-chunk-lead={measure?.lead ? '1' : undefined}>
       <table className={`rp-md-table nt-tbl${b.opts.alt ? ' rp-md-alt' : ''}${b.opts.header ? '' : ' is-nohead'}`}
         data-align={alignAttr(Array.from({ length: W }, (_, k) => b.align[k] ?? null))}
-        data-noheader={b.opts.header ? undefined : '1'} data-alt={b.opts.alt ? '1' : undefined}>
+        data-noheader={b.opts.header ? undefined : '1'} data-alt={b.opts.alt ? '1' : undefined}
+        data-widths={widths?.join(',')} style={widths ? { tableLayout: 'fixed' } : undefined}>
+        {widths && <colgroup>{widths.map((w, k) => <col key={k} style={{ width: `${w}%` }} />)}</colgroup>}
         {headRows.length > 0 && <thead data-text-chunk={measure?.head}>{cellsOf(headRows, 'th', 0)}</thead>}
         <tbody>{cellsOf(bodyRows, 'td', 1)}</tbody>
       </table>
@@ -400,6 +411,7 @@ function renderBlocks(blocks: Block[], keyBase = ''): React.ReactNode[] {
       case 'hr':
         return <hr key={key} className="rp-md-hr" />;
       case 'quote':
+        if (b.tag) return <MdCallout key={key} tag={b.tag}>{renderBlocks(b.kids, key + '.')}</MdCallout>;
         return <blockquote key={key} className="rp-md-quote">{renderBlocks(b.kids, key + '.')}</blockquote>;
       case 'pre':
         // ```mermaid → diagrama (en la hoja); en el editor se ve el código para poder editarlo

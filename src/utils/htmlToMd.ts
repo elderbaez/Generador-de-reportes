@@ -119,7 +119,7 @@ function inlineNode(n: Node, keepNewlines: boolean): string {
     case 'I': case 'EM': case 'CITE': case 'DFN': return wrapMd(inner(), '*');
     case 'U': case 'INS': return wrapMd(inner(), '++');
     case 'S': case 'STRIKE': case 'DEL': return wrapMd(inner(), '~~');
-    case 'MARK': return wrapMd(inner(), '==');
+    case 'MARK': return wrapMd(inner(), el.dataset.tag ? `=={!${el.dataset.tag}} ` : '==', '==');
     case 'SUB': return wrapMd(inner(), '<sub>', '</sub>');
     case 'SUP': return wrapMd(inner(), '<sup>', '</sup>');
     case 'CODE': case 'KBD': case 'SAMP': {
@@ -272,7 +272,8 @@ export function blocksOf(container: Node, keepNewlines: boolean): string[] {
       }
       case 'BLOCKQUOTE': {
         const inner = blocksOf(el, keepNewlines).join('\n\n');
-        if (inner.trim()) out.push(inner.split('\n').map((l) => (l ? '> ' + l : '>')).join('\n'));
+        const tag = el.dataset.tag ? `> [!${el.dataset.tag}]\n` : '';
+        if (inner.trim()) out.push(tag + inner.split('\n').map((l) => (l ? '> ' + l : '>')).join('\n'));
         break;
       }
       case 'PRE': {

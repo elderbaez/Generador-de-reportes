@@ -108,7 +108,7 @@ function blocks(): BlockConfig[] {
     chapter('c-contract', 'Contrato y avance', 'Los datos del contrato se cargan una vez en **Datos generales**, dentro del panel **Editar**, y se repiten donde haga falta. El plazo se calcula con las fechas; los indicadores también pueden escribirse a mano o salir de una fórmula.'),
     blk('metrics', 'contract_metrics', 'Contrato e indicadores', { showTitle: false }),
     blk('rubrics', 'situation', 'Rubros de obra', { rubricsItems: DEFAULT_RUBRICS.slice(0, 8) }),
-    say('rubrics-tip', 'Los rubros se pueden **pegar desde Excel** o importar de un CSV, aunque el número venga pegado al nombre («3.1 Techo»). Si la planilla trae el peso de cada rubro, los promedios se ponderan. Las filas se arrastran, se seleccionan en grupo y se duplican; así funcionan todas las tablas del programa.'),
+    say('rubrics-tip', 'Los rubros se pueden **pegar desde Excel** o importar de un CSV, aunque el número venga pegado al nombre («3.1 Techo»). Si la planilla trae el peso de cada rubro, los promedios se ponderan. Las filas se arrastran, se seleccionan en grupo y se duplican; así funcionan todas las tablas del programa. En **Columnas** elegís cuáles se ven.'),
     blk('pending', 'pending', 'Pendencias', { pendingsItems: DEFAULT_PENDINGS }),
 
     /* ---- Planificación ---- */
@@ -161,6 +161,7 @@ function blocks(): BlockConfig[] {
 $$ M_{max} = \\frac{q \\cdot L^2}{8} $$
 
 - **Citas que se renumeran solas:** «ver [[ref:guia-ph-1]]» o «según la [[ref:guia-pareto]]». Si movés los módulos, el número cambia.
+- **Fichas y recuadros:** marcá unas palabras como =={!atencion} atención==, =={!ok} conforme== o =={!critico} crítico==, o encerrá párrafos enteros en un recuadro.
 - **Datos del informe:** escribí **@** para insertar la obra, el contrato o la fecha. Por ejemplo, la fecha de este informe es {fecha}. También podés crear tus propios campos.`),
     blk('diagram', 'diagram', 'Diagrama', { diagramCode: 'flowchart LR\n  A[Contratista presenta] --> B{Fiscalización revisa}\n  B -- Aprueba --> C[Certificado]\n  B -- Observa --> A', diagramCaption: 'Se escribe en texto y se dibuja solo', diagramPrefix: 'Figura', diagramMaxHeightMm: 60 }),
     say('html-tip', 'Si necesitás algo que no está, el módulo **HTML / SVG** muestra cualquier dibujo que le pidas a una inteligencia artificial. Los tres pasos del principio de esta guía están hechos así.'),

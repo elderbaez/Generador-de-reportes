@@ -50,7 +50,7 @@ export function mapTexts<T>(root: T, fn: (text: string, path: string) => string,
 }
 
 // Partes que no son prosa: código, fórmulas, enlaces, correos, {campos}, [[citas]], etiquetas y archivos
-const MASK = /```[\s\S]*?```|`[^`\n]*`|\$\$[\s\S]*?\$\$|\$(?=\S)[^$\n]*[\\^_=][^$\n]*\$|\\[([][\s\S]*?\\[)\]]|\[\[[^\]]*\]\]|\{[^{}\n]*\}|<[^<>\n]+>|\]\([^)\n]*\)|(?:https?:\/\/|www\.)\S+|\S+@\S+|[\p{L}\d_-]+\.(?:\p{L}{2,4})(?![\p{L}])(?=[\s,;)]|$)/gu;
+const MASK = /```[\s\S]*?```|`[^`\n]*`|\$\$[\s\S]*?\$\$|\$(?=\S)[^$\n]*[\\^_=][^$\n]*\$|\\[([][\s\S]*?\\[)\]]|\[\[[^\]]*\]\]|\[!\p{L}+\]|\{[^{}\n]*\}|<[^<>\n]+>|\]\([^)\n]*\)|(?:https?:\/\/|www\.)\S+|\S+@\S+|[\p{L}\d_-]+\.(?:\p{L}{2,4})(?![\p{L}])(?=[\s,;)]|$)/gu;
 const mask = (t: string) => t.replace(MASK, (m) => {
   // "obra.Se" (falta el espacio) no es un archivo
   const ext = /\.(\p{L}+)$/u.exec(m);

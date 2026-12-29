@@ -1,7 +1,7 @@
 /* =====================================================================
    Tablas de los textos (Markdown extendido, sigue siendo texto):
 
-     <!-- tabla: sin-encabezado alternadas -->      ← opciones (opcional)
+     <!-- tabla: sin-encabezado alternadas anchos=50,30,20 -->      ← opciones (opcional)
      | Rubro      | Avance |  <  |                  ← "<" = se une con la de la izquierda
      |---|:---:|---|                                ← alineación por columna
      | Estructura | 60 %   | ok  |
@@ -14,7 +14,8 @@
    ===================================================================== */
 
 export type Align = 'left' | 'center' | 'right' | null;
-export interface TableOpts { header: boolean; alt: boolean }
+export interface TableOpts { header: boolean; alt: boolean; /** Ancho de cada columna en %; sin valor, según el contenido */ widths?: number[] }
+export const MIN_COL = 5;
 export const DEFAULT_OPTS: TableOpts = { header: true, alt: false };
 
 export const TABLE_OPTS_RE = /^\s*<!--\s*tabla\s*:?\s*(.*?)\s*-->\s*$/i;
@@ -25,7 +26,8 @@ export function parseTableOpts(line: string): TableOpts | null {
   const m = TABLE_OPTS_RE.exec(line);
   if (!m) return null;
   const w = m[1].toLowerCase();
-  return { header: !/sin[-\s]?encabezado|no[-\s]?header/.test(w), alt: /alternad|zebra|rayad/.test(w) };
+  const an = /anchos?\s*[=:]\s*([\d.,]+)/.exec(w)?.[1].split(',').map(Number).filter((n) => n > 0);
+  return { ...(an?.length ? { widths: an } : {}), header: !/sin[-\s]?encabezado|no[-\s]?header/.test(w), alt: /alternad|zebra|rayad/.test(w) };
 }
 
 /** Línea de opciones, o null si son las de siempre (así las tablas comunes quedan igual que antes) */
@@ -33,7 +35,15 @@ export function optsLine(o: TableOpts): string | null {
   const w: string[] = [];
   if (!o.header) w.push('sin-encabezado');
   if (o.alt) w.push('alternadas');
+  if (o.widths?.length) w.push(`anchos=${o.widths.join(',')}`);
   return w.length ? `<!-- tabla: ${w.join(' ')} -->` : null;
+}
+
+/** Anchos para una tabla de `cols` columnas, sumando 100; null si no corresponden */
+export function fitWidths(w: number[] | undefined, cols: number): number[] | null {
+  if (!w || w.length !== cols || cols < 1) return null;
+  const sum = w.reduce((a, x) => a + x, 0);
+  return sum > 0 ? w.map((x) => Math.round((x / sum) * 1000) / 10) : null;
 }
 
 const isMark = (t: string) => t === MERGE_LEFT || t === MERGE_UP;
@@ -115,6 +125,8 @@ export function readTableDom(table: HTMLTableElement, cellValue: (el: HTMLTableC
     return a === 'c' ? 'center' : a === 'r' ? 'right' : a === 'l' ? 'left' : null;
   });
   const opts: TableOpts = { header: table.getAttribute('data-noheader') !== '1' && !!table.tHead?.rows.length, alt: table.getAttribute('data-alt') === '1' };
+  const widths = fitWidths((table.getAttribute('data-widths') || '').split(',').map(Number).filter((n) => n > 0), width);
+  if (widths) opts.widths = widths;
   return { cells, align, opts };
 }
 
@@ -163,7 +175,10 @@ export function insertCol(m: TableModel, at: number): TableModel {
     return [...row.slice(0, at), v, ...row.slice(at)];
   });
   const align = [...m.align.slice(0, at), null, ...m.align.slice(at)];
-  return { ...m, cells, align };
+  // La columna nueva entra con el ancho promedio
+  const w = m.opts.widths;
+  const widths = w && fitWidths([...w.slice(0, at), 100 / w.length, ...w.slice(at)], w.length + 1);
+  return { ...m, cells, align, opts: { ...m.opts, widths: widths ?? undefined } };
 }
 
 /** Quita una fila: si en ella empezaba una combinada que sigue abajo, el contenido baja */
@@ -190,7 +205,8 @@ export function deleteCol(m: TableModel, c: number): TableModel {
     return x;
   });
   const align = m.align.filter((_, i) => i !== c);
-  return { ...m, cells, align };
+  const widths = fitWidths(m.opts.widths?.filter((_, i) => i !== c), m.align.length - 1);
+  return { ...m, cells, align, opts: { ...m.opts, widths: widths ?? undefined } };
 }
 
 /** Combina el rectángulo (agrandado para no cortar combinadas); el texto se junta en la primera */
